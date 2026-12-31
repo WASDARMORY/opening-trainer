@@ -1,0 +1,176 @@
+import { Chess } from 'chess.js'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { isGood } from '../core/analyze'
+import type { Odds } from '../core/model'
+import { fenOf, nameOpening, numbered, play, START, toSan, turnOf } from '../core/position'
+import type { Color } from '../core/types'
+import { store, useStore } from '../services/store'
+import type { Spot } from './App'
+import { Board } from './Board'
+import { More, OddsTable } from './parts'
+import { MoreWhy, useWalk, useWhy, WalkBar, Why } from './Walk'
+
+interface Line {
+  color: Color
+  keys: string[]
+  sans: string[]
+}
+
+function fresh(color: Color, sans: string[] = []): Line {
+  const line: Line = { color, keys: [START], sans: [] }
+  for (const san of sans) {
+    const m = play(line.keys.at(-1)!, san)
+    if (!m) break
+    line.keys.push(m.key)
+    line.sans.push(m.san)
+  }
+  return line
+}
+
+/** Time the opponent takes, so you can see your own move land first. */
+const THINK = 450
+
+/** A whole opening against realistic replies, from the start or from a given position. */
+export function LineDrill({ from, leave }: { from: Spot | null; leave: () => void }) {
+  const s = useStore()
+  const d = s.settings.drill
+  const [line, setLine] = useState<Line>(() => (from ? fresh(from.color, from.sans) : fresh('w')))
+  const [over, setOver] = useState('')
+  const [note, setNote] = useState('')
+  const [checking, setChecking] = useState(false)
+  const [wrong, setWrong] = useState<{ uci: string; right: string; loss: number; punish: string[] } | null>(null)
+  const [reply, setReply] = useState<{ odds: Odds[]; uci: string } | null>(null)
+  const [score, setScore] = useState({ right: 0, wrong: 0 })
+  const [round, setRound] = useState(0)
+  const run = useRef(0)
+
+  const start = useCallback(() => {
+    run.current++
+    setRound((n) => n + 1)
+    const { color } = store.settings.drill
+    setLine(from ? fresh(from.color, from.sans) : fresh(color === 'both' ? (Math.random() < 0.5 ? 'w' : 'b') : color))
+    setOver('')
+    setNote('')
+    setChecking(false)
+    setWrong(null)
+    setReply(null)
+    setScore({ right: 0, wrong: 0 })
+  }, [from])
+
+  // Start over when the line being practiced no longer matches the options.
+  useEffect(start, [start, d.color, d.family])
+
+  const key = line.keys.at(-1)!
+  const yours = turnOf(key) === line.color
+  const ply = line.sans.length
+
+  const push = useCallback((uci: string) => {
+    setLine((l) => {
+      const m = play(l.keys.at(-1)!, uci)
+      return m ? { ...l, keys: [...l.keys, m.key], sans: [...l.sans, m.san] } : l
+    })
+  }, [])
+
+  useEffect(() => {
+    if (new Chess(fenOf(key)).isGameOver()) setOver('Game over')
+  }, [key, round])
+
+  // The opponent's turn.
+  useEffect(() => {
+    if (yours || over) return
+    const id = ++run.current
+    void (async () => {
+      const { drill } = store.settings
+      if (Math.ceil(ply / 2) >= drill.lineMoves) return setOver(`Reached move ${drill.lineMoves}`)
+      const [next] = await Promise.all([
+        store.reply(line.color, key, drill.family).catch(() => null),
+        new Promise((r) => setTimeout(r, THINK)),
+      ])
+      if (run.current !== id) return
+      if (!next) return setOver('No games go further')
+      setReply(next)
+      push(next.uci)
+    })()
+  }, [round, yours, over, key, ply, line.color, push])
+
+  const { why, moves } = useWhy(
+    wrong && { color: line.color, key, ply, bad: wrong.uci, good: wrong.right, punish: wrong.punish },
+  )
+  const walk = useWalk(`${round}|${ply}|${wrong?.uci}`, START, [...line.sans, ...(wrong ? moves : [])], ply)
+  const live = walk.at === ply
+
+  const move = async (uci: string) => {
+    if (wrong) {
+      if (uci !== wrong.right) return
+      setWrong(null)
+      setNote('')
+      return push(uci)
+    }
+    const entry = s.entry(line.color, key)
+    const good = (text = '') => {
+      if (entry?.uci === uci) void s.gradeEntry(entry.id, true)
+      setScore((x) => ({ ...x, right: x.right + 1 }))
+      setNote(text)
+      push(uci)
+    }
+    if (entry ? isGood(entry, uci) : s.isHabit(line.color, key, uci)) return good()
+
+    const id = run.current
+    setChecking(true)
+    const j = await s.judge(key, uci).catch(() => null)
+    if (run.current !== id) return
+    setChecking(false)
+    if (!j || j.loss < s.settings.threshold) return good('Sound move')
+    if (entry) void s.gradeEntry(entry.id, false)
+    setScore((x) => ({ ...x, wrong: x.wrong + 1 }))
+    setWrong({ uci, right: entry?.uci ?? j.best.uci, loss: j.loss, punish: toSan(key, j.played.pv) })
+  }
+
+  const side = line.color === 'w' ? 'White' : 'Black'
+  const right = wrong && play(key, wrong.right)?.san
+
+  return (
+    <div className="split">
+      <div className="stage">
+        <Board position={walk.keys[walk.at]} color={line.color} last={walk.ucis[walk.at - 1]}
+          arrows={wrong && live ? [{ uci: wrong.uci, tone: 'bad' }, { uci: wrong.right, tone: 'good' }] : []}
+          evalAt={!d.evalBar ? null : wrong && live ? (play(key, wrong.uci)?.key ?? key) : walk.keys[walk.at]}
+          onMove={yours && !over && !checking && live ? (u) => void move(u) : undefined} />
+        <WalkBar walk={walk} play={wrong ? 'Show why' : undefined}>
+          {wrong || !live ? '' : over ? '' : checking ? 'Checking…' : !yours ? 'Opponent to move…' : ply < 2 ? `You are ${side}` : 'Your move'}
+        </WalkBar>
+      </div>
+      <section className="panel drill">
+        {over ? (
+          <p className="verdict good"><strong>{over}</strong> <span>{score.right} right, {score.wrong} wrong</span></p>
+        ) : wrong ? (
+          <>
+            <p className="verdict bad"><strong>{play(key, wrong.uci)?.san}</strong> <span>−{Math.round(wrong.loss)}% win chance</span></p>
+            <Why why={why} walk={walk} />
+            <p className="todo">Now play <strong>{right}</strong></p>
+          </>
+        ) : (
+          <div>
+            <h2>{ply ? nameOpening(line.keys).opening : 'Play your first move'}</h2>
+            <p className="muted small">
+              {[note, reply && !reply.odds.length && 'Stockfish is replying', `${score.right} right, ${score.wrong} wrong`].filter(Boolean).join(' · ')}
+            </p>
+          </div>
+        )}
+        {!wrong && (
+          <div className="row">
+            <button className={over ? 'primary' : ''} onClick={start}>{over && !from ? 'New line' : 'Restart'}</button>
+            {from && <button onClick={leave}>From move 1</button>}
+          </div>
+        )}
+        {ply > 0 && (
+          <More>
+            {wrong && <MoreWhy why={why} walk={walk} model={s.model(line.color)} />}
+            <p>{numbered(line.sans, 0)}</p>
+            {reply && reply.odds.length > 0 && <OddsTable odds={reply.odds} played={reply.uci} />}
+          </More>
+        )}
+      </section>
+    </div>
+  )
+}

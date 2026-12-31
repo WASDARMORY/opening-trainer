@@ -1,0 +1,191 @@
+export type Color = 'w' | 'b'
+export type TimeClass = 'bullet' | 'blitz' | 'rapid' | 'daily'
+
+/** The first opening mistake in a game, or null if the opening was clean. */
+export interface Mistake {
+  ply: number
+  /** Position key where the mistake was made. */
+  key: string
+  uci: string
+  san: string
+  /** Win probability given up, in percentage points. */
+  loss: number
+  /** 'drift' means several small slips added up; this is the biggest of them. */
+  kind: 'mistake' | 'drift'
+  /** How the opponent can take advantage, in SAN, starting with the bad move. */
+  punish: string[]
+}
+
+export interface Analysis {
+  /** Settings the analysis was made with; a different value means it is stale. */
+  sig: string
+  mistake: Mistake | null
+}
+
+export interface Game {
+  id: string
+  url?: string
+  endTime: number
+  timeClass: TimeClass
+  rated: boolean
+  color: Color
+  userRating: number
+  opponent: string
+  result: 'win' | 'loss' | 'draw'
+  /** Opening moves only (see STORED_PLIES). */
+  ucis: string[]
+  sans: string[]
+  /** Position before each move, plus the one after the last. */
+  keys: string[]
+  eco: string
+  opening: string
+  analysis?: Analysis
+}
+
+export interface Card {
+  stage: number
+  due: number
+  passes: number
+  fails: number
+}
+
+export interface Review {
+  at: number
+  ok: boolean
+  from: 'drill' | 'game'
+}
+
+export type MoveSource = 'played' | 'popular' | 'engine' | 'manual'
+
+/** The move you should play in one position. */
+export interface Entry {
+  id: string
+  color: Color
+  key: string
+  uci: string
+  san: string
+  source: MoveSource
+  /** Other moves known to be fine here. */
+  accepted: string[]
+  /** How play may continue, in SAN, starting with the right move. */
+  line: string[]
+  card: Card
+  history: Review[]
+  createdAt: number
+}
+
+/** One engine line. Scores are from the side to move's point of view. */
+export interface EngineLine {
+  uci: string
+  cp?: number
+  mate?: number
+  pv: string[]
+}
+
+export interface SearchOptions {
+  depth: number
+  multipv?: number
+  only?: string
+  urgent?: boolean
+}
+
+export type Search = (key: string, options: SearchOptions) => Promise<EngineLine[]>
+
+/** Opponent (or master) move counts from a public database. */
+export interface PublicMove {
+  uci: string
+  san: string
+  games: number
+}
+
+export interface Factors {
+  frequency: boolean
+  cost: boolean
+  weakness: boolean
+}
+
+export interface DrillSettings {
+  color: Color | 'both'
+  family: string
+  ownGames: boolean
+  publicGames: boolean
+  recent: boolean
+  keepRare: boolean
+  dueOnly: boolean
+  evalBar: boolean
+  /** How many moves a practice line can run. */
+  lineMoves: number
+  /** Have the opponent answer by itself while you explore the repertoire. */
+  autoReply: boolean
+  /** Let Stockfish reply once nobody's games reach the position. */
+  keepGoing: boolean
+  review: Factors
+  line: Factors
+}
+
+export interface Settings {
+  /** Raised when saved settings need a one-time change; see upgradeSettings. */
+  version: number
+  username: string
+  months: number
+  maxGames: number
+  timeClasses: TimeClass[]
+  ratedOnly: boolean
+  /** Win-probability drop, in points, that counts as a mistake. */
+  threshold: number
+  /** How many of your own moves count as "the opening". */
+  openingMoves: number
+  quickDepth: number
+  deepDepth: number
+  lichessToken: string
+  /** Games up to this time have been through "Fix my last games". */
+  fixedUpTo: number
+  drill: DrillSettings
+}
+
+export const DEFAULT_SETTINGS: Settings = {
+  version: 2,
+  username: '',
+  months: 3,
+  maxGames: 300,
+  timeClasses: ['blitz', 'rapid', 'daily'],
+  ratedOnly: false,
+  threshold: 5,
+  openingMoves: 6,
+  quickDepth: 12,
+  deepDepth: 18,
+  lichessToken: '',
+  fixedUpTo: 0,
+  drill: {
+    color: 'both',
+    family: '',
+    ownGames: true,
+    publicGames: true,
+    recent: true,
+    keepRare: true,
+    dueOnly: true,
+    evalBar: true,
+    lineMoves: 6,
+    keepGoing: true,
+    autoReply: true,
+    review: { frequency: true, cost: true, weakness: true },
+    line: { frequency: true, cost: false, weakness: false },
+  },
+}
+
+type Saved = Partial<Omit<Settings, 'drill'>> & { drill?: Partial<DrillSettings> }
+
+/** Fills in anything missing from saved settings, and brings old ones up to date. */
+export function upgradeSettings(saved: Saved = {}): Settings {
+  const s: Settings = {
+    ...DEFAULT_SETTINGS, ...saved,
+    drill: { ...DEFAULT_SETTINGS.drill, ...saved.drill },
+    version: DEFAULT_SETTINGS.version,
+  }
+  // Version 2 cut openings from 12 moves to 6. A length chosen since then is kept.
+  if ((saved.version ?? 1) < 2) {
+    s.openingMoves = Math.min(s.openingMoves, 6)
+    s.drill.lineMoves = Math.min(s.drill.lineMoves, 6)
+  }
+  return s
+}

@@ -1,0 +1,106 @@
+# Opening Trainer
+
+Finds the first opening mistake in each of your Chess.com games, records the move you
+should have played, and drills you on it, weighted by how often you face each position.
+
+## Run it
+
+Needs [Node.js](https://nodejs.org) 22 or newer.
+
+```sh
+npm install
+npm run dev
+```
+
+Open the address it prints, enter your Chess.com username on the **Games** page and import.
+No password is needed; only public, finished games are read.
+
+## Put it online
+
+`npm run build` makes a static site in `dist/` that any web host can serve. Here,
+`.github/workflows/publish.yml` puts every change to `main` on GitHub Pages.
+
+On a phone, open the site and add it to your home screen **before** importing games. It then
+opens full screen and works offline. On iPhones it also keeps its own storage, separate from
+Safari's, and Safari may clear a website's data after a week without visits.
+
+## How it works
+
+The app opens on a main menu that shows what is waiting in each drill. **Settings** is there too.
+
+**Finding mistakes.** Stockfish runs in your browser. For each of your first 6 moves it
+compares your move with the best one by *win probability*. A drop of 5 points or more is a
+mistake; smaller slips are left alone unless they add up to a bad position. The check stops
+at the first mistake, so once you fix it, the next one further on gets found.
+
+**Choosing the move to learn.** Among moves within 2 points of the best: one you already
+play, then the one master players choose most, then Stockfish's favorite. You can override any of them on the **Repertoire** page.
+
+**Positions, not move orders.** Everything is stored by position, so transpositions share
+one answer.
+
+**Reply odds.** Your own games decide how often you face each reply. When public games are
+on, they count as about 10 extra games per position, so they matter most where you have
+little data.
+
+**Drills.**
+
+- *Last games* goes through the mistakes in your newest games, once each. Any you miss come
+  round again until you get them right.
+- *Review* shows one mistake at a time on a spaced schedule.
+- *Play the line* plays an opening against you with realistic replies, for 6 moves unless you choose more in the options. Once
+  nobody's games reach the position, Stockfish picks from its best replies; you can turn that
+  off. **Play on** starts a line from the position you just solved.
+
+The options button above the board switches the opponent source (your games, public games or both)
+and what gets priority: how often you face it, how costly your mistake is, how poorly you
+know it. Each mode keeps its own priorities. The eval bar can be hidden there too. After a
+mistake, it shows the position your move would have led to.
+
+**Explanations.** After a mistake, **Show why** plays Stockfish's line out on the board. The
+reset button returns to the position, and the arrows step through by hand. The reasons shown are only facts checked against that line: checkmate, undefended pieces,
+double attacks, lost material and lost castling. When there is no such fact, the app says so
+instead of guessing. The reasons come from `src/core/explain.ts`, tested on well-known traps.
+
+**Repertoire.** Browse any line. With *Auto-reply* on, the opponent answers each of your moves
+by the same odds as the drills. Step back to pick a different reply. The cross next to a move you chose takes it back.
+
+**Progress.** How many of your games have an opening mistake, how far you get before the first
+one, results by opening, and how drilled positions go when they come up in real games.
+
+**Real games are reviews.** Playing the right move in a new game counts as a pass. Repeating
+the mistake puts it back in the queue as *Forgotten*.
+
+## Public games
+
+Statistics on what opponents around your rating play come from the Lichess opening explorer,
+which needs a free personal token with no permissions. Add it in **Settings**. Without one,
+opponent moves come only from your games. Master games need no token.
+
+## Your data
+
+Games, repertoire and token stay in your browser's storage. Use **Settings > Download backup**
+to move to another device; the token is left out of the file.
+
+## Updates
+
+The app looks for a new version whenever you open it or come back to it. On the main menu it
+switches by itself; elsewhere an **Update** button appears. **Settings** shows the version in use.
+
+## Development
+
+| Path | What's there |
+| --- | --- |
+| `src/core` | Chess logic with no browser dependencies: parsing, analysis, odds, scheduling |
+| `src/services` | Stockfish workers, Chess.com and Lichess clients, storage, app state |
+| `src/ui` | React components |
+
+- `npm test` runs unit tests, including some against real Stockfish.
+- `npm run test:browser` runs the whole app in Chromium with fake Chess.com and Lichess data.
+  It needs [Playwright](https://playwright.dev) installed.
+- `npm run openings` regenerates the opening names.
+
+## License
+
+GPL-3.0-or-later, because the app ships with [Stockfish](https://github.com/nmrugg/stockfish.js).
+Opening names come from [lichess-org/chess-openings](https://github.com/lichess-org/chess-openings).

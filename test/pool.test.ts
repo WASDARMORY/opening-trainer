@@ -1,0 +1,66 @@
+import { expect, it, vi } from 'vitest'
+import { EnginePool, type Transport } from '../src/services/engine'
+
+/** A stand-in engine that answers only when told to, or when stopped. */
+function fake() {
+  const engines: { sent: string[]; answer: () => void; closed: boolean }[] = []
+  const create = (): Transport => {
+    let hear: (line: string) => void = () => {}
+    const e = {
+      sent: [] as string[], closed: false,
+      answer: () => { hear('info depth 1 score cp 10 pv e2e4'); hear('bestmove e2e4') },
+    }
+    engines.push(e)
+    return {
+      send: (l) => { e.sent.push(l); if (l === 'uci') hear('uciok'); if (l === 'stop') e.answer() },
+      listen: (f) => { hear = f }, close: () => { e.closed = true },
+    }
+  }
+  return { engines, create }
+}
+const flush = () => vi.advanceTimersByTimeAsync(0)
+const asked = (sent: string[]) => sent.filter((l) => l.startsWith('position')).map((l) => l.split(' ')[2])
+
+it('pushes background work aside for a drill, then finishes it', async () => {
+  vi.useFakeTimers()
+  const { engines, create } = fake()
+  const pool = new EnginePool(create, 1)
+  const slow = pool.search('slow w - -', { depth: 18 })
+  const quick = pool.search('quick w - -', { depth: 12, urgent: true })
+  await flush()
+  expect(asked(engines[0].sent)).toEqual(['slow', 'quick'])
+  engines[0].answer()
+  expect((await quick)[0].uci).toBe('e2e4')
+  await flush()
+  expect(asked(engines[0].sent)).toEqual(['slow', 'quick', 'slow'])
+  engines[0].answer()
+  expect(await slow).toHaveLength(1)
+  vi.useRealTimers()
+})
+
+it('hurries a background search that a drill now needs', async () => {
+  const { engines, create } = fake()
+  const pool = new EnginePool(create, 1)
+  void pool.search('a w - -', { depth: 18 })
+  void pool.search('b w - -', { depth: 18 })
+  const c = pool.search('c w - -', { depth: 18 })
+  pool.hurry('c w - -', { depth: 18, urgent: true })
+  await Promise.resolve()
+  await new Promise((r) => setTimeout(r))
+  expect(asked(engines[0].sent)).toEqual(['a', 'c'])
+  engines[0].answer()
+  expect(await c).toHaveLength(1)
+})
+
+it('replaces an engine that has died, and tries again', async () => {
+  vi.useFakeTimers()
+  const { engines, create } = fake()
+  const pool = new EnginePool(create, 1)
+  const result = pool.search('x w - -', { depth: 12, urgent: true })
+  await vi.advanceTimersByTimeAsync(10_000)
+  expect(engines[0].closed).toBe(true)
+  expect(engines).toHaveLength(2)
+  engines[1].answer()
+  expect(await result).toHaveLength(1)
+  vi.useRealTimers()
+})

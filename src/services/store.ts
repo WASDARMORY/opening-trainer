@@ -1,0 +1,630 @@
+import { useSyncExternalStore } from 'react'
+import { analysisSig, chooseMove, findMistake, isGood, judge, shorten, winPct, type Judgement } from '../core/analyze'
+import { explain, type Explanation } from '../core/explain'
+import {
+  buildModel, lineOdds, listItems, pickWeighted, reachChances, replyOdds, yourMoves,
+  type Item, type Model, type Odds, type PublicLookup,
+} from '../core/model'
+import { gameFromPgn, splitPgn } from '../core/pgn'
+import { entryId, familyOf, play, toSan, turnOf } from '../core/position'
+import { grade, newCard, reviewFromGame } from '../core/srs'
+import {
+  DEFAULT_SETTINGS, upgradeSettings,
+  type Color, type DrillSettings, type Entry, type Game, type PublicMove, type Search, type Settings,
+} from '../core/types'
+import { fetchGames } from './chesscom'
+import { db } from './db'
+import { EnginePool, workerTransport } from './engine'
+import { bucketsFor, ExplorerError, fetchPublic } from './explorer'
+
+export interface Progress {
+  label: string
+  done: number
+  total: number
+}
+
+const message = (e: unknown) => (e instanceof Error ? e.message : String(e))
+/** The longest an opponent's reply waits for Lichess. */
+const LOOKUP_WAIT = 2500
+/** Pause public lookups this long after Lichess refuses one. */
+const PUBLIC_PAUSE = 60_000
+
+/** Phones get fewer engines, to spare memory and battery. */
+function engineCount() {
+  const most = matchMedia('(pointer: coarse)').matches ? 2 : 4
+  return Math.max(1, Math.min(most, (navigator.hardwareConcurrency || 2) - 1))
+}
+
+class Store {
+  ready = false
+  settings: Settings = DEFAULT_SETTINGS
+  games = new Map<string, Game>()
+  entries = new Map<string, Entry>()
+  progress: Progress | null = null
+  error = ''
+  publicNotice = ''
+  lastSync = 0
+
+  private months: string[] = []
+  private publicCache = new Map<string, PublicMove[]>()
+  private publicPausedUntil = 0
+  private pool: EnginePool | null = null
+  private busy = false
+  private stopped = false
+  private version = 0
+  private dataVersion = 0
+  private listeners = new Set<() => void>()
+  private memo = new Map<string, { version: number; value: unknown }>()
+
+  subscribe = (f: () => void) => {
+    this.listeners.add(f)
+    return () => this.listeners.delete(f)
+  }
+  snapshot = () => this.version
+
+  /** Redraws the screen. Pass false when only progress moved, to keep derived data. */
+  private changed(data = true) {
+    this.version++
+    if (data) this.dataVersion++
+    this.listeners.forEach((f) => f())
+  }
+
+  /** Caches a derived value until the data changes. */
+  private derive<T>(name: string, make: () => T): T {
+    const hit = this.memo.get(name)
+    if (hit && hit.version === this.dataVersion) return hit.value as T
+    const value = make()
+    this.memo.set(name, { version: this.dataVersion, value })
+    return value
+  }
+
+  async load() {
+    const d = await db()
+    const saved = (await d.get('meta', 'settings')) as Partial<Settings> | undefined
+    this.settings = upgradeSettings(saved)
+    if (saved && saved.version !== this.settings.version) await d.put('meta', this.settings, 'settings')
+    this.months = ((await d.get('meta', 'months')) as string[]) ?? []
+    this.lastSync = ((await d.get('meta', 'lastSync')) as number) ?? 0
+    for (const g of await d.getAll('games')) this.games.set(g.id, g)
+    for (const e of await d.getAll('entries')) this.entries.set(e.id, e)
+    const keys = await d.getAllKeys('public')
+    const values = await d.getAll('public')
+    keys.forEach((k, i) => this.publicCache.set(k, values[i]))
+    await this.shortenGames()
+    this.ready = true
+    this.changed()
+  }
+
+  /** Keeps results that still hold after the opening length went down. */
+  private async shortenGames() {
+    const fits = [...this.games.values()].flatMap((g) => {
+      const analysis = g.analysis && shorten(g.analysis, this.settings)
+      return analysis ? [{ ...g, analysis }] : []
+    })
+    if (!fits.length) return
+    const tx = (await db()).transaction('games', 'readwrite')
+    for (const g of fits) {
+      this.games.set(g.id, g)
+      void tx.store.put(g)
+    }
+    await tx.done
+  }
+
+  async saveSettings(patch: Partial<Settings>) {
+    const renamed =
+      patch.username !== undefined &&
+      patch.username.trim().toLowerCase() !== this.settings.username.trim().toLowerCase()
+    this.settings = { ...this.settings, ...patch }
+    if (patch.lichessToken !== undefined) {
+      this.publicPausedUntil = 0
+      this.publicNotice = ''
+    }
+    this.changed()
+    const d = await db()
+    await d.put('meta', this.settings, 'settings')
+    if (patch.openingMoves !== undefined) {
+      await this.shortenGames()
+      this.changed()
+    }
+    if (renamed || patch.months !== undefined) {
+      this.months = []
+      await d.put('meta', [], 'months')
+    }
+  }
+
+  saveDrill(patch: Partial<DrillSettings>) {
+    return this.saveSettings({ drill: { ...this.settings.drill, ...patch } })
+  }
+
+  // ---- Games -----------------------------------------------------------------
+
+  /** Newest games that match the filters in Settings. */
+  get activeGames(): Game[] {
+    return this.derive('active', () => {
+      const s = this.settings
+      return [...this.games.values()]
+        .filter((g) => s.timeClasses.includes(g.timeClass) && (!s.ratedOnly || g.rated))
+        .sort((a, b) => b.endTime - a.endTime)
+        .slice(0, s.maxGames)
+    })
+  }
+
+  private async addGames(games: Game[]): Promise<number> {
+    const fresh = games.filter((g) => !this.games.has(g.id)).sort((a, b) => a.endTime - b.endTime)
+    if (!fresh.length) return 0
+    const d = await db()
+    const tx = d.transaction('games', 'readwrite')
+    for (const g of fresh) {
+      this.games.set(g.id, g)
+      void tx.store.put(g)
+    }
+    await tx.done
+    // Real games count as reviews of positions you have already recorded.
+    for (const g of fresh) {
+      const known = (key: string, uci: string) =>
+        this.model(g.color).corrections.get(key)?.mistakes.some((m) => m.mistake.uci === uci) ?? false
+      const reviewed = reviewFromGame(g, (key) => this.entries.get(entryId(g.color, key)), known)
+      for (const e of reviewed) await this.putEntry(e)
+    }
+    this.changed()
+    return fresh.length
+  }
+
+  async sync() {
+    const { username, months } = this.settings
+    if (!username.trim() || this.busy) return
+    await this.work(async () => {
+      this.report('Fetching your games from Chess.com', 0, 0)
+      const started = new Date()
+      const current = `${started.getUTCFullYear()}/${String(started.getUTCMonth() + 1).padStart(2, '0')}`
+      let added = 0
+      await fetchGames({
+        username, months, skip: new Set(this.months),
+        onMonth: async (month, games) => {
+          added += await this.addGames(games)
+          this.report(`Fetched ${added} new games`, 0, 0)
+          // The current month will get more games, so it is never treated as complete.
+          if (month !== current) this.months.push(month)
+        },
+      })
+      this.lastSync = Date.now()
+      const d = await db()
+      await d.put('meta', this.months, 'months')
+      await d.put('meta', this.lastSync, 'lastSync')
+      await this.analyzeAll()
+    })
+  }
+
+  async importPgn(text: string): Promise<{ found: number; added: number }> {
+    const parts = splitPgn(text)
+    const games: Game[] = []
+    let added = 0
+    await this.work(async () => {
+      for (let i = 0; i < parts.length; i++) {
+        const g = gameFromPgn(parts[i], this.settings.username)
+        if (g) games.push(g)
+        if (i % 25 === 0) {
+          this.report('Reading games', i, parts.length)
+          await new Promise((r) => setTimeout(r))
+        }
+      }
+      added = await this.addGames(games)
+      await this.analyzeAll()
+    })
+    return { found: games.length, added }
+  }
+
+  // ---- Analysis --------------------------------------------------------------
+
+  /** Engine search with results kept, so no position is analyzed twice. */
+  private inFlight = new Map<string, ReturnType<Search>>()
+  search: Search = (key, o) => {
+    const id = `${key}|${o.depth}|${o.multipv ?? 1}|${o.only ?? ''}`
+    const running = this.inFlight.get(id)
+    if (running) {
+      if (o.urgent) this.pool?.hurry(key, o)
+      return running
+    }
+    const run = (async () => {
+      // Saved results are a shortcut, so carry on without them if storage fails.
+      const hit = await db().then((d) => d.get('evals', id)).catch(() => undefined)
+      if (hit) return hit
+      this.pool ??= new EnginePool(
+        () => workerTransport((m) => this.fail(`Stockfish stopped working: ${m}`)),
+        engineCount(),
+      )
+      const lines = await this.pool.search(key, o)
+      if (lines.length) await db().then((d) => d.put('evals', lines, id)).catch(() => {})
+      return lines
+    })()
+    this.inFlight.set(id, run)
+    void run.finally(() => this.inFlight.delete(id)).catch(() => {})
+    return run
+  }
+
+  get pending(): number {
+    const sig = analysisSig(this.settings)
+    return this.activeGames.filter((g) => g.analysis?.sig !== sig).length
+  }
+
+  analyze() {
+    return this.work(() => this.analyzeAll())
+  }
+
+  /** True after you pressed Pause, until you start a check yourself. */
+  get paused() {
+    return this.stopped
+  }
+
+  stop() {
+    this.stopped = true
+  }
+
+  private async analyzeAll() {
+    const s = this.settings
+    const sig = analysisSig(s)
+    const queue = this.activeGames.filter((g) => g.analysis?.sig !== sig)
+    const total = queue.length
+    let done = 0
+    this.report('Checking your openings', 0, total)
+    const worker = async () => {
+      while (queue.length && !this.stopped) {
+        await this.analyzeGame(queue.shift()!, s, sig)
+        this.report('Checking your openings', ++done, total)
+      }
+    }
+    await Promise.all(Array.from({ length: 4 }, worker))
+    // Positions recorded before are kept; only missing ones need a move chosen.
+    if (!this.stopped) await this.prefetchPublic()
+  }
+
+  private async analyzeGame(game: Game, s: Settings, sig: string) {
+    const approved = (key: string, uci: string) => {
+      const e = this.entries.get(entryId(game.color, key))
+      return !!e && isGood(e, uci)
+    }
+    const mistake = await findMistake(this.search, game, s, approved)
+    if (mistake) {
+      const id = entryId(game.color, mistake.key)
+      const existing = this.entries.get(id)
+      if (!existing) await this.record(game.color, mistake.key, mistake.uci)
+      else if (game.endTime > existing.createdAt && !existing.history.some((h) => h.at === game.endTime)) {
+        // A new kind of mistake in a position you had already studied.
+        await this.putEntry(grade(existing, false, game.endTime, 'game'))
+      }
+    }
+    const next = { ...game, analysis: { sig, mistake } }
+    this.games.set(game.id, next)
+    await (await db()).put('games', next)
+  }
+
+  /** Works out the move to learn in a position and saves it. */
+  private async record(color: Color, key: string, avoid?: string) {
+    const mine = new Map(
+      [...(this.model(color).nodes.get(key)?.moves.values() ?? [])].map((m) => [m.uci, m.games]),
+    )
+    const strong = (await this.getPublic(key, true)) ?? []
+    const choice = await chooseMove(this.search, key, mine, strong, this.settings, avoid)
+    const id = entryId(color, key)
+    if (!choice || this.entries.has(id)) return
+    const now = Date.now()
+    await this.putEntry({ id, color, key, ...choice, card: newCard(now), history: [], createdAt: now })
+  }
+
+  /** Checks a move played in a drill, ahead of any background analysis. */
+  judge(key: string, uci: string): Promise<Judgement | null> {
+    return judge(this.search, key, uci, this.settings, true)
+  }
+
+  /** Reasons a move is bad, compared with the move to play instead. */
+  async explain(color: Color, key: string, ply: number, badMove: string, goodMove: string): Promise<Explanation> {
+    const depth = this.settings.deepDepth
+    const [[bad], [good]] = await Promise.all([
+      this.search(key, { depth, only: badMove, urgent: true }),
+      this.search(key, { depth, only: goodMove, urgent: true }),
+    ])
+    if (!bad) return { facts: [], line: [badMove] }
+    return explain({
+      key, ply, color, bad: bad.pv, good: good?.pv ?? [], after: winPct(bad),
+      mateIn: bad.mate !== undefined && bad.mate < 0 ? -bad.mate : undefined,
+    })
+  }
+
+  /** A sensible reply from Stockfish, varied so practice lines differ. */
+  async engineReply(key: string): Promise<{ uci: string; san: string } | null> {
+    const lines = await this.search(key, { depth: this.settings.quickDepth, multipv: 4, urgent: true })
+    if (!lines.length) return null
+    const best = winPct(lines[0])
+    const near = lines.filter((l) => best - winPct(l) <= 3)
+    const pick = near[pickWeighted(near.map((l) => Math.exp(winPct(l) - best)))]
+    const move = play(key, pick.uci)
+    return move && { uci: move.uci, san: move.san }
+  }
+
+  /**
+   * Plays the opponent's move: weighted by your games and public ones, as set in the
+   * drill options, or Stockfish's choice where there are none. Null if nothing is left.
+   */
+  async reply(color: Color, key: string, family = ''): Promise<{ uci: string; odds: Odds[] } | null> {
+    const { drill, threshold } = this.settings
+    if (drill.publicGames)
+      await Promise.race([this.getPublic(key).catch(() => {}), new Promise((r) => setTimeout(r, LOOKUP_WAIT))])
+    const model = this.model(color)
+    const items = this.items().filter((i) => i.entry.color === color)
+    const odds = this.towards(lineOdds(replyOdds(model, key, this.publicLookup, drill), items, model, drill, threshold), color, family)
+    if (odds.length) return { uci: odds[pickWeighted(odds.map((o) => o.chance))].uci, odds }
+    const move = drill.keepGoing ? await this.engineReply(key) : null
+    return move && { uci: move.uci, odds: [] }
+  }
+
+  /** With one opening selected, keeps only replies that can still lead there. */
+  private towards(odds: Odds[], color: Color, family: string): Odds[] {
+    if (!family) return odds
+    const keys = new Set(
+      this.activeGames.filter((g) => g.color === color && familyOf(g.opening) === family).flatMap((g) => g.keys),
+    )
+    const kept = odds.filter((o) => keys.has(o.next))
+    const total = kept.reduce((n, o) => n + o.chance, 0)
+    return total ? kept.map((o) => ({ ...o, chance: o.chance / total })) : odds
+  }
+
+  /** Checked games of any age that match the filters, newest first. */
+  get checkedGames(): Game[] {
+    return this.derive('checked', () => {
+      const s = this.settings
+      const sig = analysisSig(s)
+      return [...this.games.values()]
+        .filter((g) => g.analysis?.sig === sig && s.timeClasses.includes(g.timeClass) && (!s.ratedOnly || g.rated))
+        .sort((a, b) => b.endTime - a.endTime)
+    })
+  }
+
+  // ---- Repertoire ------------------------------------------------------------
+
+  private async putEntry(e: Entry) {
+    this.entries.set(e.id, e)
+    await (await db()).put('entries', e)
+  }
+
+  entry(color: Color, key: string) {
+    return this.entries.get(entryId(color, key))
+  }
+
+  async gradeEntry(id: string, ok: boolean) {
+    const e = this.entries.get(id)
+    if (!e) return
+    await this.putEntry(grade(e, ok, Date.now(), 'drill'))
+    this.changed()
+  }
+
+  async acceptMove(id: string, uci: string) {
+    const e = this.entries.get(id)
+    if (!e || isGood(e, uci)) return
+    await this.putEntry({ ...e, accepted: [...e.accepted, uci] })
+    this.changed()
+  }
+
+  /** Makes a move yours, overriding the suggestion. */
+  async setMove(color: Color, key: string, uci: string) {
+    const played = play(key, uci)
+    if (!played) return
+    const id = entryId(color, key)
+    const old = this.entries.get(id)
+    const now = Date.now()
+    if (old?.uci === uci) return
+    await this.putEntry({
+      id, color, key, uci, san: played.san, source: 'manual', line: [played.san],
+      accepted: old ? [old.uci, ...old.accepted].filter((u) => u !== uci) : [],
+      card: newCard(now), history: [], createdAt: now,
+    })
+    this.changed()
+    const [line] = await this.search(key, { depth: this.settings.quickDepth, only: uci, urgent: true })
+    const saved = this.entries.get(id)
+    if (!line || saved?.uci !== uci) return
+    await this.putEntry({ ...saved, line: toSan(key, line.pv) })
+    this.changed()
+  }
+
+  /** Your own pick, or a leftover suggestion that no drill uses any more. */
+  canRemove(e: Entry): boolean {
+    return e.source === 'manual' || !this.model(e.color).corrections.has(e.key)
+  }
+
+  /** Takes back a move you chose. Where you have gone wrong before, a suggestion replaces it. */
+  async removeMove(color: Color, key: string) {
+    const id = entryId(color, key)
+    if (!this.entries.delete(id)) return
+    this.changed()
+    await (await db()).delete('entries', id)
+    const mistakes = this.model(color).corrections.get(key)?.mistakes
+    if (!mistakes) return
+    const [worst] = [...mistakes].sort((a, b) => b.games.length - a.games.length)
+    await this.record(color, key, worst.mistake.uci)
+    this.changed()
+  }
+
+  model(color: Color): Model {
+    return this.derive(`model-${color}`, () => buildModel(this.activeGames, color, Date.now()))
+  }
+
+  private lookup = (id: string) => this.entries.get(id)
+
+  reach(color: Color): Map<string, number> {
+    return this.derive(`reach-${color}`, () =>
+      reachChances(this.model(color), this.lookup, this.publicLookup, this.settings.drill),
+    )
+  }
+
+  items(): Item[] {
+    return this.derive('items', () =>
+      (['w', 'b'] as const)
+        .flatMap((c) => listItems(this.model(c), this.lookup, this.reach(c)))
+        .sort((a, b) => b.priority - a.priority),
+    )
+  }
+
+  isHabit(color: Color, key: string, uci: string): boolean {
+    return (this.model(color).nodes.get(key)?.moves.get(uci)?.good ?? 0) > 0
+  }
+
+  // ---- Public games ----------------------------------------------------------
+
+  get publicReady() {
+    return !!this.settings.lichessToken.trim()
+  }
+
+  private get ratings(): number[] {
+    return this.derive('ratings', () => {
+      const recent = this.activeGames.slice(0, 30).map((g) => g.userRating).filter(Boolean)
+      return bucketsFor(recent.reduce((a, b) => a + b, 0) / (recent.length || 1))
+    })
+  }
+
+  private publicId(key: string, masters: boolean) {
+    const kind = masters ? 'masters' : `${this.ratings}/${this.settings.timeClasses}`
+    return `${kind}|${key}`
+  }
+
+  publicLookup: PublicLookup = (key) => this.publicCache.get(this.publicId(key, false))
+
+  /** Public move counts, from the cache or Lichess. Undefined when unavailable. */
+  async getPublic(key: string, masters = false): Promise<PublicMove[] | undefined> {
+    const id = this.publicId(key, masters)
+    const hit = this.publicCache.get(id)
+    if (hit) return hit
+    if ((!masters && !this.publicReady) || Date.now() < this.publicPausedUntil) return undefined
+    return this.queuePublic(async () => {
+      const again = this.publicCache.get(id)
+      if (again || Date.now() < this.publicPausedUntil) return again
+      try {
+        const moves = await fetchPublic(
+          key, this.settings.lichessToken.trim(),
+          masters ? { masters: true } : { ratings: this.ratings, speeds: this.settings.timeClasses },
+        )
+        this.publicCache.set(id, moves)
+        this.publicNotice = ''
+        await (await db()).put('public', moves, id)
+        return moves
+      } catch (e) {
+        if (!(e instanceof ExplorerError)) throw e
+        this.publicPausedUntil = Date.now() + PUBLIC_PAUSE
+        this.publicNotice = e.message
+        this.changed()
+        return undefined
+      }
+    })
+  }
+
+  /** Lichess allows one request at a time. */
+  private publicChain: Promise<unknown> = Promise.resolve()
+  private queuePublic<T>(job: () => Promise<T>): Promise<T> {
+    const run = this.publicChain.then(job)
+    this.publicChain = run.catch(() => {})
+    return run
+  }
+
+  /** Loads public odds for the opponent positions you are most likely to reach. */
+  private async prefetchPublic(limit = 60) {
+    if (!this.publicReady) return
+    const wanted = (['w', 'b'] as const)
+      .flatMap((c) => [...this.reach(c)].filter(([key]) => turnOf(key) !== c))
+      .filter(([key]) => !this.publicLookup(key))
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, limit)
+    for (let i = 0; i < wanted.length; i++) {
+      this.report('Looking up what others play', i, wanted.length)
+      if (!(await this.getPublic(wanted[i][0])) || this.stopped) break
+    }
+  }
+
+  /** Your next move in a line, if you have one on record. */
+  expected(color: Color, key: string) {
+    return yourMoves(this.model(color), key, this.lookup)
+  }
+
+  async reset() {
+    const d = await db()
+    for (const name of ['games', 'entries', 'evals', 'public', 'meta'] as const) await d.clear(name)
+    location.reload()
+  }
+
+  // ---- Backup ----------------------------------------------------------------
+
+  async backup(): Promise<string> {
+    // The token is a secret, so it stays out of the file.
+    const settings = { ...this.settings, lichessToken: '' }
+    return JSON.stringify({
+      app: 'opening-trainer', version: 1, settings,
+      games: [...this.games.values()], entries: [...this.entries.values()],
+    })
+  }
+
+  async restore(text: string) {
+    let data: { app?: string; settings: Settings; games: Game[]; entries: Entry[] }
+    try {
+      data = JSON.parse(text)
+    } catch {
+      throw new Error("That file isn't a backup from this app.")
+    }
+    if (data.app !== 'opening-trainer' || !Array.isArray(data.games) || !Array.isArray(data.entries))
+      throw new Error("That file isn't a backup from this app.")
+    const d = await db()
+    const tx = d.transaction(['games', 'entries'], 'readwrite')
+    void tx.objectStore('games').clear()
+    void tx.objectStore('entries').clear()
+    for (const g of data.games) void tx.objectStore('games').put(g)
+    for (const e of data.entries) void tx.objectStore('entries').put(e)
+    await tx.done
+    this.games = new Map(data.games.map((g) => [g.id, g]))
+    this.entries = new Map(data.entries.map((e) => [e.id, e]))
+    await this.saveSettings({ ...upgradeSettings(data.settings), lichessToken: this.settings.lichessToken })
+  }
+
+  // ---- Progress --------------------------------------------------------------
+
+  get working() {
+    return this.busy
+  }
+
+  dismissError() {
+    this.error = ''
+    this.changed()
+  }
+
+  private fail(text: string) {
+    this.error = text
+    this.changed()
+  }
+
+  private report(label: string, done: number, total: number) {
+    this.progress = { label, done, total }
+    // While games are being checked, refresh the lists now and then, not every time.
+    this.changed(done % 10 === 0)
+  }
+
+  private async work(job: () => Promise<void>) {
+    if (this.busy) return
+    this.busy = true
+    this.stopped = false
+    this.error = ''
+    this.changed()
+    // Keep a phone's screen on while it works: a locked phone stops the engine.
+    const lock = await navigator.wakeLock?.request('screen').catch(() => null)
+    try {
+      await job()
+    } catch (e) {
+      this.error = message(e)
+    }
+    void lock?.release()
+    this.busy = false
+    this.progress = null
+    this.changed()
+  }
+}
+
+export const store = new Store()
+
+export function useStore(): Store {
+  useSyncExternalStore(store.subscribe, store.snapshot)
+  return store
+}

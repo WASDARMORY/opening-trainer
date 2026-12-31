@@ -1,0 +1,148 @@
+import { useEffect, useState } from 'react'
+import { replyOdds } from '../core/model'
+import { nameOpening, play, START, turnOf } from '../core/position'
+import type { Color } from '../core/types'
+import { store, useStore } from '../services/store'
+import type { Spot } from './App'
+import { Board } from './Board'
+import { IconButton } from './Icon'
+import { Choice, OddsTable, pct, Switch } from './parts'
+import { useWalk, WalkBar } from './Walk'
+
+export function Repertoire({ start }: { start: Spot }) {
+  const s = useStore()
+  const { autoReply, evalBar, lineMoves } = s.settings.drill
+  const [color, setColor] = useState<Color>(start.color)
+  const [sans, setSans] = useState(start.sans)
+  /** Set after your own move, so stepping back to a position never triggers a reply. */
+  const [awaiting, setAwaiting] = useState(start.color === 'b' && !start.sans.length)
+  const [warning, setWarning] = useState('')
+  const [, redraw] = useState(0)
+
+  const walk = useWalk('path', START, sans, 0, start.sans.length)
+  const { at, keys, ucis } = walk
+  const key = keys[at]
+  const yours = turnOf(key) === color
+  /** The opponent stops answering once your line is as long as you practice. */
+  const complete = Math.ceil(at / 2) >= lineMoves
+  const node = s.model(color).nodes.get(key)
+  const entry = s.entry(color, key)
+  const mistakes = s.model(color).corrections.get(key)?.mistakes ?? []
+
+  // Look up public games as you browse opponent positions.
+  const wantPublic = !yours && s.settings.drill.publicGames
+  useEffect(() => {
+    if (wantPublic) void store.getPublic(key).then(() => redraw((n) => n + 1)).catch(() => {})
+  }, [key, wantPublic])
+
+  const add = (uci: string, mine: boolean) => {
+    const m = play(key, uci)
+    if (!m) return
+    // Following the moves already there keeps the rest of them for the forward button.
+    if (sans[at] !== m.san) setSans([...sans.slice(0, at), m.san])
+    walk.go(at + 1, true)
+    setWarning('')
+    setAwaiting(mine)
+  }
+
+  // The opponent answers by itself.
+  useEffect(() => {
+    if (!awaiting || !autoReply || yours || complete) return
+    let current = true
+    void Promise.all([
+      store.reply(color, key).catch(() => null),
+      new Promise((r) => setTimeout(r, 450)),
+    ]).then(([next]) => {
+      if (!current) return
+      setAwaiting(false)
+      if (next) add(next.uci, false)
+    })
+    return () => {
+      current = false
+    }
+    // Only a new position or setting should start this again.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [awaiting, autoReply, yours, complete, key, color])
+
+  const restart = (c: Color) => {
+    setColor(c)
+    setSans([])
+    walk.go(0)
+    setWarning('')
+    setAwaiting(c === 'b')
+  }
+  const choose = async (at: string, uci: string) => {
+    setWarning('')
+    await s.setMove(color, at, uci)
+    const j = await s.judge(at, uci).catch(() => null)
+    if (j && j.loss >= s.settings.threshold) setWarning(`Saved, but it costs about ${Math.round(j.loss)}% win chance.`)
+  }
+
+  const unpick = (at: string) => {
+    setWarning('')
+    void s.removeMove(color, at)
+  }
+  /** Marks the recorded move, with a button to take it back if it was your choice. */
+  const tag = entry && (
+    <span className="chosen">
+      <span className="tag known">{entry.source === 'manual' ? 'Your move' : 'Suggested'}</span>
+      {s.canRemove(entry) && <IconButton icon="close" label={`Remove ${entry.san} as my move`} onClick={() => unpick(key)} />}
+    </span>
+  )
+
+  const moves = [...(node?.moves.values() ?? [])].sort((a, b) => b.games - a.games)
+  const odds = yours ? [] : replyOdds(s.model(color), key, s.publicLookup, s.settings.drill)
+  // After your move, offer to keep it if it isn't your recorded one.
+  const mine = [at - 1, at - 2].find((i) => i >= 0 && turnOf(keys[i]) === color)
+  const record = mine === undefined ? undefined : s.entry(color, keys[mine])
+
+  return (
+    <>
+      <div className="bar-row">
+        <Choice label="Color" value={color} options={[['w', 'White'], ['b', 'Black']]} set={restart} />
+        <Switch label="Auto-reply" on={autoReply} set={(on) => void s.saveDrill({ autoReply: on })} />
+      </div>
+      <div className="split">
+        <div className="stage">
+          <Board position={key} color={color} last={ucis[at - 1]} onMove={(u) => add(u, yours)}
+            evalAt={evalBar ? key : null} arrows={entry ? [{ uci: entry.uci, tone: 'good' }] : []} />
+          <WalkBar walk={walk}>{yours ? 'Your move' : complete ? `Reached move ${lineMoves}` : awaiting && autoReply ? 'Opponent to move…' : 'Pick a reply'}</WalkBar>
+        </div>
+        <section className="panel">
+          <div>
+            <h2>{at ? nameOpening(keys.slice(0, at + 1)).opening : 'Starting position'}</h2>
+            <p className="muted small">In {pct(Math.min(1, s.reach(color).get(key) ?? 0))} of your {color === 'w' ? 'White' : 'Black'} games</p>
+          </div>
+          {warning && <p className="notice">{warning}</p>}
+          {yours ? (
+            <ul className="plain choices">
+              {entry && !node?.moves.has(entry.uci) && (
+                <li><button className="link" onClick={() => add(entry.uci, true)}>{entry.san}</button>{tag}</li>
+              )}
+              {moves.map((m) => {
+                const bad = mistakes.find((x) => x.mistake.uci === m.uci)
+                return (
+                  <li key={m.uci}>
+                    <button className="link" onClick={() => add(m.uci, true)}>{m.san}</button>
+                    <span className="muted small">{m.games}×</span>
+                    {bad && <span className="tag missed">−{Math.round(bad.mistake.loss)}%</span>}
+                    {entry?.uci === m.uci
+                      ? tag
+                      : <button className="quiet" onClick={() => void choose(key, m.uci)}>Use this</button>}
+                  </li>
+                )
+              })}
+              {!moves.length && !entry && <li className="muted">New to you. Play any move.</li>}
+            </ul>
+          ) : odds.length ? <OddsTable odds={odds} onPick={(u) => add(u, false)} /> : <p className="muted">No games go further.</p>}
+          {mine !== undefined && record?.uci !== ucis[mine] && !s.isHabit(color, keys[mine], ucis[mine]) && (
+            <button onClick={() => void choose(keys[mine], ucis[mine])}>Make {walk.sans[mine]} my move</button>
+          )}
+          {mine !== undefined && !yours && record?.uci === ucis[mine] && s.canRemove(record) && (
+            <button onClick={() => unpick(keys[mine])}>Remove {record.san} as my move</button>
+          )}
+        </section>
+      </div>
+    </>
+  )
+}

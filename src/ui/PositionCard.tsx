@@ -1,0 +1,144 @@
+import { useState, type ReactNode } from 'react'
+import { isGood } from '../core/analyze'
+import type { Item } from '../core/model'
+import { numbered, play, START, toSan } from '../core/position'
+import type { Game } from '../core/types'
+import { useStore } from '../services/store'
+import type { Spot } from './App'
+import { Board, type Arrow } from './Board'
+import { More, pct, plural, points, SOURCE, StatusTag } from './parts'
+import { LineMoves, MoreWhy, ownLine, useWalk, useWhy, WalkBar, Why } from './Walk'
+
+type Phase = 'ask' | 'checking' | 'wrong' | 'done'
+
+interface Props {
+  item: Item
+  /** The game to take the lead-up from. */
+  game?: Game
+  /** A few words on where you are in the session. */
+  top: ReactNode
+  /** Called once the position is finished, with whether you got it first time. */
+  onDone?: (first: boolean) => void
+  onNext: () => void
+  nextLabel?: string
+  playOn: (spot: Spot) => void
+}
+
+/** One position to solve. Give it a new key to start it afresh. */
+export function PositionCard({ item, game, top, onDone, onNext, nextLabel = 'Next', playOn }: Props) {
+  const s = useStore()
+  const [phase, setPhase] = useState<Phase>('ask')
+  const [missed, setMissed] = useState(false)
+  const [note, setNote] = useState('')
+  const [wrong, setWrong] = useState<{ uci: string; loss: number; punish: string[] } | null>(null)
+
+  const { entry, correction } = item
+  const { key, color } = entry
+  const { ply } = correction
+  const example = game ?? correction.mistakes[0].games[0]
+  const { lineMoves } = s.settings.drill
+  const lead = example.sans.slice(0, ply)
+
+  const { why, moves } = useWhy(
+    wrong && { color, key, ply, bad: wrong.uci, good: entry.uci, punish: wrong.punish },
+  )
+  // The board can be stepped back through the game, and on through the line being shown.
+  const line = phase === 'done' ? ownLine(entry, ply, lineMoves) : phase === 'wrong' ? moves : []
+  const walk = useWalk(phase === 'done' ? 'done' : (wrong?.uci ?? 'ask'), START, [...lead, ...line], ply, phase === 'done' ? ply + 1 : ply)
+  const home = walk.at === ply
+
+  const fail = (uci: string, loss: number, punish: string[]) => {
+    if (!missed) void s.gradeEntry(entry.id, false)
+    setMissed(true)
+    setWrong({ uci, loss, punish })
+    setNote('')
+    setPhase('wrong')
+  }
+
+  const move = async (uci: string) => {
+    if (uci === entry.uci) {
+      if (!missed) void s.gradeEntry(entry.id, true)
+      setPhase('done')
+      onDone?.(!missed)
+      return
+    }
+    if (phase === 'wrong') return
+    const fine = () => {
+      setPhase('ask')
+      setNote(`${play(key, uci)?.san} is fine too, but not your usual move. Try again.`)
+    }
+    if (isGood(entry, uci)) return fine()
+    const known = correction.mistakes.find((m) => m.mistake.uci === uci)?.mistake
+    if (known) return fail(uci, known.loss, known.punish)
+    setPhase('checking')
+    const j = await s.judge(key, uci).catch(() => null)
+    if (!j || j.loss < s.settings.threshold) {
+      void s.acceptMove(entry.id, uci)
+      return fine()
+    }
+    fail(uci, j.loss, toSan(key, j.played.pv))
+  }
+
+  const show = () => {
+    const { mistake } = correction.mistakes[0]
+    fail(mistake.uci, mistake.loss, mistake.punish)
+  }
+
+  const arrows: Arrow[] =
+    phase === 'wrong' && wrong && home ? [{ uci: wrong.uci, tone: 'bad' }, { uci: entry.uci, tone: 'good' }] : []
+
+  return (
+    <div className="split">
+      <div className="stage">
+        <Board position={walk.keys[walk.at]} color={color} last={walk.ucis[walk.at - 1]} arrows={arrows}
+          evalAt={!s.settings.drill.evalBar ? null : arrows.length ? (play(key, wrong!.uci)?.key ?? key) : walk.keys[walk.at]}
+          onMove={(phase === 'ask' || phase === 'wrong') && home ? (u) => void move(u) : undefined} />
+        <WalkBar walk={walk} play={phase === 'wrong' ? 'Show why' : phase === 'done' && line.length > 1 ? "What's next" : undefined}>
+          {phase === 'ask' && home && `${color === 'w' ? 'White' : 'Black'} to move`}
+          {phase === 'checking' && 'Checking…'}
+        </WalkBar>
+      </div>
+      <section className="panel drill">
+        {(phase === 'ask' || phase === 'checking') && (
+          <>
+            <h2>{correction.opening}</h2>
+            {note ? <p>{note}</p> : <p className="muted small">{top}</p>}
+            <div className="row"><button disabled={phase === 'checking'} onClick={show}>Show me</button></div>
+          </>
+        )}
+        {phase === 'wrong' && wrong && (
+          <>
+            <p className="verdict bad"><strong>{play(key, wrong.uci)?.san}</strong> <span>−{Math.round(wrong.loss)}% win chance</span></p>
+            <Why why={why} walk={walk} />
+            <p className="todo">Now play <strong>{entry.san}</strong></p>
+          </>
+        )}
+        {phase === 'done' && (
+          <>
+            <p className="verdict good"><strong>{entry.san}</strong> <span>{missed ? 'Coming back soon' : 'Correct'}</span></p>
+            <LineMoves walk={walk} />
+            <div className="row">
+              <button className="primary" onClick={onNext}>{nextLabel}</button>
+              {Math.floor(ply / 2) + 1 < lineMoves && (
+                <button onClick={() => playOn({ color, sans: [...lead, entry.san] })}>Play on</button>
+              )}
+            </div>
+          </>
+        )}
+        <More>
+          {phase === 'wrong' && <MoreWhy why={why} walk={walk} model={item.model} />}
+          {(phase === 'wrong' || phase === 'done') && (
+            <>
+              <p>{entry.san}: {SOURCE[entry.source]}.</p>
+              {correction.mistakes.map(({ mistake, games }) => (
+                <p key={mistake.uci}>You played {mistake.san} in {plural(games.length, 'game')} ({points(mistake.loss)}).</p>
+              ))}
+            </>
+          )}
+          <p>{numbered(lead, 0)}</p>
+          <p><StatusTag status={item.status} /> In {pct(item.reach)} of your {color === 'w' ? 'White' : 'Black'} games</p>
+        </More>
+      </section>
+    </div>
+  )
+}

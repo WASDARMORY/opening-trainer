@@ -1,0 +1,394 @@
+// End-to-end check in a real browser, with Chess.com and Lichess replaced by fixtures.
+// Usage: npm run build && node test/browser.mjs <desktop|phone> [screenshot folder]
+import { createRequire } from 'node:module'
+import { Chess } from 'chess.js'
+import { preview } from 'vite'
+
+const { chromium, devices } = createRequire(import.meta.url)('playwright')
+const [, , device = 'desktop', shots] = process.argv
+const phone = device === 'phone'
+
+const now = new Date()
+const month = `${now.getUTCFullYear()}/${String(now.getUTCMonth() + 1).padStart(2, '0')}`
+let n = 0
+const api = (moves, color, rules = 'chess') => {
+  n++
+  const me = color === 'w'
+  const result = n % 3 ? '1-0' : '0-1'
+  return {
+    url: `https://www.chess.com/game/live/${n}`, rules, rated: true, time_class: 'rapid',
+    end_time: Math.floor(now / 1000) - n * 40_000,
+    pgn: `[Event "Live Chess"]\n[White "${me ? 'Tester' : `rival${n}`}"]\n[Black "${me ? `rival${n}` : 'Tester'}"]\n` +
+      `[Result "${result}"]\n[WhiteElo "1250"]\n[BlackElo "1240"]\n[TimeControl "600"]\n\n${moves} ${result}\n`,
+  }
+}
+const times = (k, f) => Array.from({ length: k }, f)
+const games = [
+  ...times(4, () => api('1. e4 {[%clk 0:10:00]} 1... e5 2. Nf3 Nc6 3. Bc4 Nf6 4. Ng5 d5 5. exd5 Nxd5 6. Nxf7 Kxf7 7. Qf3+ Ke6', 'b')),
+  api('1. e4 e5 2. Nf3 f6 3. Nxe5 fxe5 4. Qh5+ Ke7', 'b'),
+  ...times(4, () => api('1. e4 e5 2. Nf3 Nc6 3. Bc4 Bc5 4. c3 Nf6 5. d3 d6 6. O-O a6', 'w')),
+  ...times(2, () => api('1. e4 c5 2. Nf3 d6 3. d4 cxd4 4. Qxd4 Nc6 5. Qd1 Nf6 6. Bg5 Ne4 7. Bxd8', 'w')),
+  api('1. e4 c6 2. d4 d5 3. e5 Bf5 4. g4 Be4 5. f3 Bg6 6. e6 fxe6', 'w'),
+  api('1. e4 e5', 'w', 'chess960'),
+]
+
+function check(ok, what) {
+  if (!ok) throw new Error('FAILED: ' + what)
+  console.log('ok  ' + what)
+}
+
+const server = await preview({ preview: { port: phone ? 4181 : 4180, strictPort: true }, logLevel: 'error' })
+const browser = await chromium.launch()
+const problems = []
+let page
+try {
+  // The service worker would hide requests from the stand-ins below; it gets its own check at the end.
+  const setup = phone ? devices['iPhone 13'] : { viewport: { width: 1240, height: 900 }, deviceScaleFactor: 2 }
+  const context = await browser.newContext({ ...setup, serviceWorkers: 'block' })
+  page = await context.newPage()
+  page.setDefaultTimeout(12_000)
+  page.on('pageerror', (e) => problems.push(String(e)))
+  page.on('console', (m) => m.type() === 'error' && problems.push(m.text()))
+  const asked = { lichess: 0, masters: 0 }
+  const headers = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' }
+  await page.route('https://api.chess.com/**', (r) => {
+    const url = r.request().url()
+    if (url.endsWith('/archives')) return r.fulfill({ headers, json: { archives: [`https://api.chess.com/pub/player/tester/games/${month}`] } })
+    return r.fulfill({ headers, json: { games } })
+  })
+  await page.route('https://explorer.lichess.ovh/**', (r) => {
+    if (r.request().method() === 'OPTIONS') return r.fulfill({ status: 204, headers })
+    if (new URL(r.request().url()).pathname === '/masters') return asked.masters++, r.fulfill({ headers, json: { moves: [] } })
+    if (r.request().headers().authorization !== 'Bearer secret') return r.fulfill({ status: 401, headers })
+    asked.lichess++
+    const fen = new URL(r.request().url()).searchParams.get('fen')
+    const first = fen.startsWith('rnbqkbnr/pppppppp/8/8/4P3')
+    const moves = first ? [['e5', 40], ['c5', 35], ['e6', 25]].map(([san, k]) => ({ san, white: k, draws: 0, black: 0 })) : []
+    return r.fulfill({ headers, json: { moves } })
+  })
+  const shot = (name) => shots && page.screenshot({ path: `${shots}/${device}-${name}.png` })
+  const tab = async (name) => {
+    const bar = page.getByRole('navigation')
+    if (name !== 'Settings') return bar.getByRole('button', { name }).click()
+    await bar.getByRole('button', { name: 'Home' }).click()
+    await page.getByRole('button', { name: 'Settings' }).click()
+  }
+  const square = (s) => page.locator(`[data-square="${s}"]`)
+  const move = async (from, to) => { for (const s of [from, to]) await (phone ? square(s).tap() : square(s).click()) }
+
+  /** Moves that led to the position, from the details under the board. */
+  const lead = () => page.evaluate(() => [...document.querySelectorAll('.more p')].map((p) => p.textContent).find((t) => t.startsWith('1. ')) ?? '')
+  const options = async (change) => {
+    await page.getByRole('button', { name: 'Drill options' }).click()
+    await change()
+    await page.getByRole('button', { name: 'Close' }).click()
+  }
+  /** A finger never lands perfectly still. */
+  const wobblyTap = async (s) => {
+    const box = await square(s).boundingBox()
+    const [x, y] = [box.x + box.width / 2, box.y + box.height / 2]
+    const cdp = await context.newCDPSession(page)
+    const send = (type, dx) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x: x + dx, y: y + dx }] })
+    await send('touchStart', 0)
+    await send('touchMove', 2)
+    await send('touchMove', 4)
+    await send('touchEnd')
+  }
+  const marks = (s) => square(s).evaluate((e) => [e, ...e.querySelectorAll('*')].map((x) => x.getAttribute('style') ?? '').join(' '))
+
+  // Import and analysis
+  await page.goto(server.resolvedUrls.local[0])
+  await page.getByRole('heading', { name: 'Main menu' }).waitFor()
+  await page.getByRole('button', { name: 'Import games' }).click()
+  await page.getByLabel('Chess.com username').fill('tester')
+  await page.getByRole('button', { name: 'Import games' }).click()
+  await page.getByRole('heading', { name: '12 games' }).waitFor()
+  await page.getByRole('status').waitFor({ state: 'detached', timeout: 90_000 })
+  check((await page.getByText('Not checked').count()) === 0, 'imports 12 standard games, skips the variant, checks them all')
+  await shot('games')
+
+  check(asked.masters > 0 && asked.lichess === 0, 'without a token, looks up master games only')
+
+  // Mistakes
+  await tab('Mistakes')
+  const rows = page.locator('.list button')
+  const text = await rows.allInnerTexts()
+  check(text.some((t) => t.includes('5... Nxd5') && t.includes('4 games')), 'groups the repeated 5...Nxd5 mistake')
+  check(text[0].includes('Nxd5'), 'ranks the common mistake first')
+  await shot('mistakes')
+
+  // Main menu
+  await page.reload()
+  await page.getByRole('heading', { name: 'Main menu' }).waitFor()
+  await page.getByRole('button', { name: /^Review 3 due today/ }).waitFor()
+  await shot('home')
+  await page.getByRole('button', { name: /^Last games/ }).click()
+  await page.getByRole('button', { name: 'Last 25' }).waitFor()
+  await tab('Home')
+  await page.getByRole('button', { name: /^Play the line/ }).click()
+  await page.getByRole('button', { name: 'Play the line', pressed: true }).waitFor()
+  await tab('Home')
+  check(true, 'opens on a main menu that leads straight into each drill')
+
+  // Review drill
+  await page.getByRole('button', { name: /^Review/ }).click()
+  await options(() => page.getByLabel('Opening', { exact: true }).selectOption('Italian Game'))
+  await page.getByText('Black to move').waitFor()
+  check((await lead()).endsWith('5. exd5'), 'opens the drill at the position before the mistake')
+  const bar = page.locator('.eval')
+  const white = async () => Number(/(\d+)%/.exec((await bar.getAttribute('aria-label')) ?? '')?.[1])
+  await page.locator('.eval b').waitFor()
+  const before = await white()
+  await (phone ? wobblyTap('f6') : square('f6').click())
+  await page.waitForFunction(() => document.querySelector('[data-square="d5"]').outerHTML.includes('radial-gradient'))
+  check((await marks('f6')).includes('--sq-picked') && (await marks('g8')).includes('radial-gradient') && !(await marks('a3')).includes('radial-gradient'),
+    `${phone ? 'an unsteady tap' : 'a click'} marks the piece and where it can go`)
+  await shot('picked')
+  await (phone ? square('d5').tap() : square('d5').click())
+  await page.getByText('win chance').waitFor()
+  await page.waitForFunction((was) => Number(/(\d+)%/.exec(document.querySelector('.eval')?.ariaLabel ?? '')?.[1]) >= was + 4, before)
+  check(true, `eval bar swings to White after the mistake (${before}% to ${await white()}%)`)
+  await shot('drill-wrong')
+  const offset = await page.evaluate(() => {
+    const board = document.querySelector('.squares > div')
+    board.scrollTop = 50
+    return board.scrollTop
+  })
+  check(offset === 0, 'the board cannot slip inside its frame')
+  if (phone) {
+    await page.evaluate(() => scrollTo(0, 0))
+    const box = await page.getByText('win chance').boundingBox()
+    check(box.y + box.height <= page.viewportSize().height, 'the verdict is visible without scrolling')
+  }
+  // The explanation, and playing the line out on the board
+  await page.locator('.line-moves button').first().waitFor({ timeout: 20_000 })
+  check(/castle|gives up/.test(await page.locator('.reason').innerText()), `gives a reason: ${await page.locator('.reason').innerText()}`)
+  check(/\d of 4 opponents found/.test(await page.locator('.more').textContent()), 'says how many opponents found the reply')
+  const has = (s, p) => page.waitForFunction(([s, p]) => !!document.querySelector(`[data-square="${s}"] [data-piece="${p}"]`), [s, p])
+  if (phone) {
+    const bar = await page.locator('.line-moves').boundingBox()
+    const tabs = await page.locator('.top').boundingBox()
+    check(bar.y + 36 <= tabs.y, 'board, controls, reason and line fit on one screen')
+  }
+  await page.getByRole('button', { name: 'Show why' }).click()
+  await has('d5', 'bN')
+  await has('f7', 'wN')
+  await shot('drill-play')
+  await has('f7', 'bK')
+  check(true, 'Show why plays the line out by itself')
+  await page.getByRole('button', { name: 'Reset to the position' }).click()
+  await has('f6', 'bN')
+  await page.getByRole('button', { name: 'Forward' }).click()
+  await has('d5', 'bN')
+  await page.getByRole('button', { name: 'Back', exact: true }).click()
+  await has('f6', 'bN')
+  check(true, 'reset, forward and back work')
+  const right = await page.locator('.todo strong').innerText()
+  const target = { Na5: ['c6', 'a5'], Nd4: ['c6', 'd4'], b5: ['b7', 'b5'] }[right]
+  check(target, `recommends a sound move (${right})`)
+  await move(...target)
+  await page.getByText('Coming back soon').waitFor()
+  check(true, 'explains the mistake and has you play the right move')
+  await shot('drill-right')
+
+  // Playing on from a position, past the end of anyone's games
+  await page.getByRole('button', { name: 'Play on' }).click()
+  await page.getByText('Stockfish is replying').waitFor({ timeout: 20_000 })
+  const played = await lead()
+  check(played.includes(`5. exd5 ${right} 6.`), `plays on from the position: ${played.slice(-16)}`)
+  await move('c7', 'c6')
+  await page.getByText('Reached move 6').waitFor({ timeout: 20_000 })
+  check(true, 'practice lines stop at move 6')
+  await shot('play-on')
+  await page.getByRole('button', { name: 'Review', exact: true }).click()
+
+  // Settings that change the weighting
+  const own = page.getByRole('switch', { name: 'My games' })
+  const pub = page.getByRole('switch', { name: 'Public games' })
+  await page.getByRole('button', { name: 'Drill options' }).click()
+  await pub.click()
+  await own.click()
+  await shot('options')
+  check((await pub.isChecked()) && !(await own.isChecked()), 'turning off the last source switches to the other one')
+  await own.click()
+  await pub.click()
+
+  const showBar = page.getByRole('switch', { name: 'Show the eval bar' })
+  await showBar.click()
+  check((await bar.count()) === 0, 'eval bar can be hidden')
+  await showBar.click()
+
+  // Play the line, from your own games only
+  await page.getByLabel('Opening', { exact: true }).selectOption('')
+  await page.getByRole('button', { name: 'White', exact: true }).click()
+  await page.getByRole('button', { name: 'Close' }).click()
+  await page.getByRole('button', { name: 'Play the line' }).click()
+  await page.getByText('Play your first move').waitFor()
+  await move('e2', 'e4')
+  await page.getByText('Your move').waitFor()
+  const odds = async () =>
+    Object.fromEntries((await page.locator('.odds tbody tr').evaluateAll((rows) => rows.map((r) => [...r.cells].map((c) => c.textContent).join(' ')))).map((t) => [t.trim().split(/\s/)[0], Number(/(\d+)%/.exec(t)?.[1])]))
+  let o = await odds()
+  check(o.e5 > 50 && o.c5 < 35 && o.c6 < 20 && !('e6' in o), `own games only: ${JSON.stringify(o)}`)
+  await shot('line')
+
+  // With public games as well
+  await tab('Settings')
+  await page.getByLabel('Lichess token').fill('secret')
+  await page.getByRole('button', { name: 'Save token' }).click()
+  await shot('settings')
+  await tab('Drill')
+  await page.getByRole('button', { name: 'Play the line' }).click()
+  await options(() => pub.click())
+  await move('e2', 'e4')
+  await page.getByText('Your move').waitFor()
+  o = await odds()
+  check(asked.lichess > 0 && o.e6 > 0, `blended with public games: ${JSON.stringify(o)}`)
+  await options(() => own.click())
+  await page.getByRole('button', { name: /Restart|New line/ }).click()
+  await page.getByText('Play your first move').waitFor()
+  await move('e2', 'e4')
+  await page.getByText('Your move').waitFor()
+  o = await odds()
+  check(o.e5 === 40 && o.c5 === 35 && o.e6 === 25, `public games only: ${JSON.stringify(o)}`)
+
+  // As Black the opponent moves first, even when restarted at once
+  await options(async () => {
+    await page.getByRole('button', { name: 'Black', exact: true }).click()
+    await own.click()
+  })
+  await page.getByRole('button', { name: /Restart|New line/ }).click()
+  await has('e4', 'wP')
+  check(true, 'opponent opens when you have Black')
+
+  // Repertoire, and data surviving a reload
+  await tab('Repertoire')
+  await move('e2', 'e4')
+  await page.getByText('Your move', { exact: true }).first().waitFor()
+  check((await page.locator('[data-square$="7"] [data-piece="bP"]').count()) < 8, 'the opponent answers by itself in the repertoire')
+  // Choosing a move, then taking it back without choosing another
+  await page.getByRole('button', { name: 'Reset to the position' }).click()
+  const pickE4 = page.locator('.choices li', { hasText: 'e4' })
+  await pickE4.getByRole('button', { name: 'Use this' }).click()
+  await pickE4.getByText('Your move').waitFor()
+  await shot('repertoire')
+  await page.getByRole('button', { name: 'Remove e4 as my move' }).click()
+  await pickE4.getByRole('button', { name: 'Use this' }).waitFor()
+  check((await page.getByText('Your move', { exact: true }).count()) === 1, 'a chosen move can be removed without choosing another')
+  // In a position with a mistake on record, the suggestion comes back
+  await tab('Mistakes')
+  const slip = rows.filter({ hasText: '6. Bg5' })
+  const suggested = await slip.locator('strong').innerText()
+  await slip.click()
+  await page.locator('.more summary').click()
+  await page.getByRole('button', { name: 'Open in repertoire' }).click()
+  await move('b1', 'd2')
+  await page.getByRole('button', { name: /^Make .* my move$/ }).click()
+  await page.getByRole('button', { name: 'Back', exact: true }).click()
+  if (await page.getByText('Your move', { exact: true }).count() < 2) await page.getByRole('button', { name: 'Back', exact: true }).click()
+  await page.getByRole('button', { name: /^Remove .* as my move$/ }).click()
+  await page.getByText('Suggested').waitFor({ timeout: 20_000 })
+  check(true, `removing a choice where you went wrong brings back a suggestion (was ${suggested})`)
+  await page.reload()
+  await tab('Mistakes')
+  check((await rows.count()) === text.length, 'keeps everything after a reload')
+
+  // New real games count as reviews
+  const status = () => rows.filter({ hasText: '5... Nxd5' }).locator('.tag').innerText()
+  const later = async (moves) => {
+    games.push({ ...api(moves, 'b'), end_time: Math.floor(Date.now() / 1000) + 60 * n })
+    await tab('Games')
+    await page.getByRole('button', { name: 'Check for new games' }).click()
+    await page.getByRole('heading', { name: `${games.length - 1} games` }).waitFor()
+    await page.getByRole('status').waitFor({ state: 'detached' })
+    await tab('Mistakes')
+  }
+  check((await status()) === 'Missed', 'remembers the failed drill')
+  await later(`1. e4 e5 2. Nf3 Nc6 3. Bc4 Nf6 4. Ng5 d5 5. exd5 ${right} 6. d3 h6`)
+  check((await status()) === 'Learning', 'playing the right move in a real game counts as a pass')
+  await later('1. e4 e5 2. Nf3 Nc6 3. Bc4 Nf6 4. Ng5 d5 5. exd5 Nxd5 6. d4')
+  check((await status()) === 'Forgotten', 'repeating the old mistake in a real game brings it back')
+
+  // Fixing the last games, including one missed on purpose
+  const solve = async () => {
+    const chess = new Chess()
+    const text = await lead()
+    if (text) chess.loadPgn(text)
+    const san = await page.locator('.todo strong').innerText()
+    const m = chess.move(san)
+    await move(m.from, m.to)
+    return `${text} ${san}`
+  }
+  await tab('Drill')
+  await page.getByRole('button', { name: 'Last games' }).click()
+  check(await page.getByRole('heading', { name: /Mistakes in \d+ of 10 games/ }).isVisible(), 'sums up the last 10 games')
+  await shot('fix')
+  const start = page.getByRole('button', { name: /^Fix \d+ position/ })
+  const count = Number(/\d+/.exec(await start.innerText())[0])
+  await start.click()
+  const answers = {}
+  for (let i = 0; i < count; i++) {
+    await page.getByRole('button', { name: 'Show me' }).click()
+    const [text, san] = /^(.*) (\S+)$/s.exec(await solve()).slice(1)
+    answers[text] = san
+    await page.getByRole('button', { name: 'Next', exact: true }).click()
+  }
+  check(await page.getByText(`0 of ${count} fixed`).isVisible(), 'positions you miss come round again')
+  for (let i = 0; i < count; i++) {
+    const text = await lead()
+    const chess = new Chess()
+    chess.loadPgn(text)
+    const m = chess.move(answers[text])
+    await move(m.from, m.to)
+    await page.getByRole('button', { name: i === count - 1 ? 'Finish' : 'Next', exact: true }).click()
+  }
+  await page.getByRole('heading', { name: `All ${count} fixed` }).waitFor()
+  check(true, `finishes once all ${count} are right`)
+  await later('1. e4 e5 2. Nf3 f6 3. Nxe5 fxe5 4. Qh5+ g6')
+  await tab('Drill')
+  await page.getByRole('button', { name: 'Last games (1)' }).click()
+  check(await page.getByText('drilled before').isVisible(), 'offers just the new game, and knows you had studied it')
+
+  // Progress
+  await tab('Progress')
+  await page.getByRole('heading', { name: 'By opening' }).waitFor()
+  const tiles = await page.locator('.tile').allInnerTexts()
+  check(tiles.length === 4 && /\d+%/.test(tiles[0]), `progress: ${tiles.map((t) => t.replaceAll('\n', ' ')).join(' | ')}`)
+  const col = page.locator('.col').last()
+  await col.focus()
+  check(await col.locator('.tip').isVisible(), 'chart shows details for a week')
+  await shot('progress')
+  await page.getByText('Show as a table').click()
+  check((await page.locator('details tbody tr').count()) === (await page.locator('.col').count()), 'chart has a matching table')
+
+  // PGN files
+  await tab('Games')
+  await page.getByRole('button', { name: 'Import options' }).click()
+  await page.locator('input[type=file]').setInputFiles({
+    name: 'games.pgn', mimeType: 'text/plain',
+    buffer: Buffer.from('[Event "Casual"]\n[White "Tester"]\n[Black "x"]\n[Result "1-0"]\n[TimeControl "600"]\n\n1. d4 d5 2. c4 e6 1-0\n\n[Event "b"]\n[White "a"]\n[Black "b"]\n[Result "1-0"]\n\n1. e4 e5 1-0\n'),
+  })
+  await page.getByText('Added 1 new game (1 usable').waitFor()
+  check(true, 'imports a PGN file, taking only your own games')
+
+  const wide = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)
+  check(wide <= 0, 'no sideways scrolling')
+  // Installed app: opens offline, and Stockfish still answers
+  const app = await browser.newContext(setup)
+  const offline = await app.newPage()
+  await offline.goto(server.resolvedUrls.local[0])
+  await offline.evaluate(() => navigator.serviceWorker.ready)
+  await app.setOffline(true)
+  await offline.reload()
+  await offline.getByRole('navigation').getByRole('button', { name: 'Repertoire' }).click()
+  await offline.locator('.eval b').waitFor({ timeout: 12_000 })
+  check(true, 'opens offline with Stockfish working')
+
+  check(!problems.length, 'no browser errors ' + problems.join(' | '))
+} catch (e) {
+  console.error(String(e), '\nBrowser errors:', problems, '\nOn screen:\n' + (await page?.locator('body').innerText()))
+  process.exitCode = 1
+} finally {
+  await browser.close()
+  await server.close()
+}
