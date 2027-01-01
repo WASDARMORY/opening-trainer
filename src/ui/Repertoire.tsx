@@ -11,7 +11,7 @@ import { Lines } from './Lines'
 import { listPicked, OpeningPicker } from './Openings'
 import { Choice, focus, OddsTable, OpeningName, pct, plural, Switch } from './parts'
 import { Sheet } from './Sheet'
-import { useWalk, WalkBar } from './Walk'
+import { useFlip, useWalk, WalkBar } from './Walk'
 
 const fenKey = (sans: string[]) => sans.reduce((key, san) => play(key, san)?.key ?? key, START)
 
@@ -44,6 +44,7 @@ function Explore({ start, build }: { start: Spot; build: () => void }) {
   const [peek, setPeek] = useState(start.sans.length ? fenKey(start.sans) : '')
 
   const walk = useWalk('path', START, sans, 0, start.sans.length)
+  const flip = useFlip(color)
   const { at, keys, ucis } = walk
   const key = keys[at]
   const yours = turnOf(key) === color
@@ -180,9 +181,9 @@ function Explore({ start, build }: { start: Spot; build: () => void }) {
       </div>
       <div className="split">
         <div className="stage">
-          <Board position={key} color={color} last={ucis[at - 1]} onMove={over ? undefined : (u) => add(u, yours)}
+          <Board flipped={flip.flipped} position={key} color={color} last={ucis[at - 1]} onMove={over ? undefined : (u) => add(u, yours)}
             evalAt={evalBar ? key : null} arrows={entry && open ? [{ uci: entry.uci, tone: 'good' }] : []} />
-          <WalkBar walk={{ ...walk, go: step }}>{said.key === key ? said.text : yours ? 'Your move' : over ? '' : awaiting && autoReply ? 'Opponent to move…' : 'Pick a reply'}</WalkBar>
+          <WalkBar flip={flip} walk={{ ...walk, go: step }}>{said.key === key ? said.text : yours ? 'Your move' : over ? '' : awaiting && autoReply ? 'Opponent to move…' : 'Pick a reply'}</WalkBar>
         </div>
         <section className="panel">
           {(over || stuck) && (

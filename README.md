@@ -47,8 +47,8 @@ Stockfish shows its three best moves as you go and keeps looking deeper, and eac
 rated. **Take back** undoes your move and the reply to it. Turn **Stockfish** off there to work
 without hints.
 
-**Flip board.** The button with two arrows under any board turns it around. It stays that way
-on every board until you press it again.
+**Flip board.** Your own side is always at the bottom. The button with two arrows under any board turns it
+around for that line or position; the next one starts from your side again.
 
 **Positions, not move orders.** Everything is stored by position, so transpositions share
 one answer.

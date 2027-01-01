@@ -10,7 +10,7 @@ import { Board } from './Board'
 import { Icon } from './Icon'
 import { NothingYet } from './NothingYet'
 import { Choice, More, pct, plural, SOURCE, StatusTag, usePhone } from './parts'
-import { LineMoves, MoreWhy, ownLine, useWalk, useWhy, WalkBar, Why } from './Walk'
+import { LineMoves, MoreWhy, ownLine, useFlip, useWalk, useWhy, WalkBar, Why } from './Walk'
 
 interface Props {
   /** A position to open at once, for someone coming from the list of games. */
@@ -127,17 +127,18 @@ function Detail({ item, open }: { item: Item; open: (spot: Spot) => void }) {
     bad ? { color, key, ply, bad: shown, good: entry.uci, punish: bad.mistake.punish } : null,
   )
   const walk = useWalk(shown, START, [...lead, ...(bad ? moves : ownLine(entry, ply, s.settings.drill.lineMoves))], ply)
+  const flip = useFlip()
 
   return (
     <div className="side sticky">
       <div className="stage">
-        <Board position={walk.keys[walk.at]} color={color} last={walk.ucis[walk.at - 1]}
+        <Board flipped={flip.flipped} position={walk.keys[walk.at]} color={color} last={walk.ucis[walk.at - 1]}
           evalAt={s.settings.drill.evalBar ? walk.keys[walk.at] : null}
           arrows={walk.at !== ply ? [] : [
             ...mistakes.map((m) => ({ uci: m.mistake.uci, tone: 'bad' as const })),
             { uci: entry.uci, tone: 'good' as const },
           ]} />
-        <WalkBar walk={walk} play={bad ? 'Show why' : 'Play it'} />
+        <WalkBar flip={flip} walk={walk} play={bad ? 'Show why' : 'Play it'} />
       </div>
       <section className="panel">
         <div className="bar-row">
