@@ -43,11 +43,11 @@ own moves are not set. Your opponent's moves are only followed when you **Practi
 ignore them when choosing a reply, so you also meet what your lines don't cover. Removing a line puts back what it replaced.
 **Gaps** lists the positions you reach most often with no move set, so you can see what to save next.
 **Games** says where each game left your lines, who left them, and whether leaving cost you anything.
-Stockfish shows its three best moves and draws its best line on the board: a green arrow for the move, gray for
+On each turn, one table lists the moves to choose from. Stockfish rates them and draws its best line on the board: a green arrow for the move, gray for
 the reply, and pale green for the move after. It keeps looking deeper for up to 5 minutes while you stay on a position,
 and the rating of your last move follows what it finds. **Take back** undoes your move and the reply to it. On your turn, **Your options** sets Stockfish's rating of each move beside how often masters and players
 near your rating choose it and how they do with it. A *Good pick* is sound, common and doesn't score clearly below average.
-*Risky, but works* marks moves Stockfish likes less that people still do clearly better with.
+*Risky but works* marks moves Stockfish likes less that people still do clearly better with.
 Turn **Stockfish** off there to work
 without hints.
 
