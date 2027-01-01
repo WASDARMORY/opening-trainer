@@ -2,6 +2,7 @@ import { useEffect, useState, useSyncExternalStore } from 'react'
 import type { Color, Game } from '../core/types'
 import { store, useStore } from '../services/store'
 import { updates } from '../services/updates'
+import { restoreScroll, step } from './back'
 import { Drill, type Mode } from './Drill'
 import { Games } from './Games'
 import { Home } from './Home'
@@ -19,6 +20,16 @@ export interface Spot {
   sans: string[]
 }
 
+/** What is on screen. Kept in the browser's history, so swiping back works. */
+interface View {
+  tab: Tab
+  mode: Mode
+  spot: Spot
+  /** A mistake opened from the list of games. */
+  seen: string
+}
+const HOME: View = { tab: 'Home', mode: 'review', spot: { color: 'w', sans: [] }, seen: '' }
+
 const RESYNC_AFTER = 10 * 60_000
 
 /** Picks up new games, or finishes a check that was cut short. */
@@ -30,12 +41,8 @@ function refresh() {
 
 export function App() {
   const s = useStore()
-  const [tab, setTab] = useState<Tab>('Home')
-  const [mode, setMode] = useState<Mode>('review')
+  const [{ tab, mode, spot, seen }, setView] = useState(HOME)
   const [broken, setBroken] = useState(false)
-  const [spot, setSpot] = useState<Spot>({ color: 'w', sans: [] })
-  /** A mistake opened from the list of games. */
-  const [seen, setSeen] = useState('')
 
   useEffect(() => {
     void store
@@ -52,6 +59,17 @@ export function App() {
     return () => document.removeEventListener('visibilitychange', back)
   }, [])
 
+  useEffect(() => {
+    history.scrollRestoration = 'manual'
+    history.replaceState({ view: HOME }, '')
+    const pop = (e: PopStateEvent) => {
+      setView(e.state?.view ?? HOME)
+      restoreScroll(e)
+    }
+    addEventListener('popstate', pop)
+    return () => removeEventListener('popstate', pop)
+  }, [])
+
   const updated = useSyncExternalStore(updates.subscribe, updates.ready)
   // Nothing is lost by switching on the main menu. Anywhere else, you choose when.
   const switchNow = updated && tab === 'Home' && !s.working
@@ -62,22 +80,18 @@ export function App() {
   if (broken)
     return <main className="page"><p className="notice">This browser is blocking storage, which the app needs to keep your games. Private windows often do this.</p></main>
   if (!s.ready) return <main className="page"><p className="muted">Loading…</p></main>
-  const go = (next: Tab) => {
-    setTab(next)
-    setMode('review')
-    setSeen('')
+  const go = (next: Tab, more: Partial<View> = {}) => {
+    const view: View = { ...HOME, spot, ...more, tab: next }
+    step({ view })
+    setView(view)
     scrollTo({ top: 0 })
   }
-  const open = (next: Spot) => {
-    setSpot(next)
-    go('Repertoire')
-  }
+  const open = (next: Spot) => go('Repertoire', { spot: next })
   const see = (game: Game) => {
     const item = s.items().find((i) => i.correction.mistakes.some((m) => m.games.some((g) => g.id === game.id)))
     // A move you have since made your own is no longer in the list of mistakes.
     if (!item) return open({ color: game.color, sans: game.sans.slice(0, game.analysis!.mistake!.ply) })
-    go('Mistakes')
-    setSeen(item.entry.id)
+    go('Mistakes', { seen: item.entry.id })
   }
 
   return (
@@ -117,9 +131,9 @@ export function App() {
         </div>
       )}
       <main className="page">
-        {tab === 'Home' && <Home go={go} drill={(m) => { go('Drill'); setMode(m) }} />}
+        {tab === 'Home' && <Home go={go} drill={(m) => go('Drill', { mode: m })} />}
         {tab === 'Drill' && <Drill start={mode} goToGames={() => go('Games')} />}
-        {tab === 'Mistakes' && <Mistakes key={seen} start={seen} back={() => go('Games')} open={open} />}
+        {tab === 'Mistakes' && <Mistakes key={seen} start={seen} back={() => history.back()} open={open} />}
         {tab === 'Repertoire' && <Repertoire key={spot.color + spot.sans.join()} start={spot} />}
         {tab === 'Progress' && <Progress />}
         {tab === 'Games' && <Games see={see} />}

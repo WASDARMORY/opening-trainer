@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { doneToday, inScope, pickWeighted, reviewWeights, todaysItems, type Item } from '../core/model'
 import { store, useStore } from '../services/store'
 import type { Spot } from './App'
+import { useLayer } from './back'
 import { DrillPanel } from './DrillPanel'
 import { FixDrill, useNewGames } from './FixDrill'
 import { Icon, IconButton } from './Icon'
@@ -18,6 +19,7 @@ export function Drill({ start, goToGames }: { start: Mode; goToGames: () => void
   const [from, setFrom] = useState<Spot | null>(null)
   const [options, setOptions] = useState(false)
   const fresh = useNewGames().positions.length
+  const layer = useLayer(() => setFrom(null))
 
   if (!s.games.size)
     return (
@@ -28,13 +30,11 @@ export function Drill({ start, goToGames }: { start: Mode; goToGames: () => void
     )
 
   const playOn = (spot: Spot) => {
+    layer.enter()
     setFrom(spot)
     scrollTo({ top: 0 })
   }
-  const back = () => {
-    setFrom(null)
-    scrollTo({ top: 0 })
-  }
+  const back = layer.leave
   const panel = from ? 'line' : mode
   return (
     <>

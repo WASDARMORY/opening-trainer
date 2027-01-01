@@ -5,6 +5,7 @@ import { purpose } from '../core/purpose'
 import type { Color } from '../core/types'
 import { useStore } from '../services/store'
 import type { Spot } from './App'
+import { useLayer } from './back'
 import { Board } from './Board'
 import { Icon } from './Icon'
 import { Choice, Empty, More, pct, plural, SOURCE, StatusTag, usePhone } from './parts'
@@ -23,6 +24,7 @@ export function Mistakes({ start, back, open }: Props) {
   const [family, setFamily] = useState('')
   const phone = usePhone()
   const [picked, setPicked] = useState<string | null>(start || null)
+  const layer = useLayer(() => setPicked(null))
   const all = s.items().filter((i) => color === 'both' || i.entry.color === color)
   const families = [...new Set(all.map((i) => familyOf(i.correction.opening)))].sort()
   const items = all.filter((i) => !family || familyOf(i.correction.opening) === family)
@@ -35,11 +37,17 @@ export function Mistakes({ start, back, open }: Props) {
       </Empty>
     )
 
+  const pick = (id: string) => {
+    if (phone) layer.enter()
+    setPicked(id)
+    if (phone) scrollTo({ top: 0 })
+  }
+
   // A phone shows either the list or one position, never both.
   if (phone && item)
     return (
       <>
-        <div className="bar-row"><button className="crumb" onClick={start ? back : () => setPicked(null)}><Icon name="back" /> {start ? 'Games' : 'All mistakes'}</button></div>
+        <div className="bar-row"><button className="crumb" onClick={start ? back : layer.leave}><Icon name="back" /> {start ? 'Games' : 'All mistakes'}</button></div>
         <Detail key={item.entry.id} item={item} open={open} />
       </>
     )
@@ -57,7 +65,7 @@ export function Mistakes({ start, back, open }: Props) {
         <ol className="list">
           {items.map((i) => (
             <li key={i.entry.id}>
-              <button aria-pressed={i === item} onClick={() => { setPicked(i.entry.id); if (phone) scrollTo({ top: 0 }) }}>
+              <button aria-pressed={i === item} onClick={() => pick(i.entry.id)}>
                 <span className="fix">
                   <s>{numbered([i.correction.mistakes[0].mistake.san], i.correction.ply)}</s>
                   <strong>{i.entry.san}</strong>

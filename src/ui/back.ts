@@ -1,0 +1,54 @@
+import { useEffect, useRef } from 'react'
+
+/** What the browser remembers about each step: the screen, what is open on top of it, and the scroll position. */
+interface Step {
+  view?: unknown
+  layer?: number
+  y?: number
+}
+
+const now = () => (history.state ?? {}) as Step
+
+/** Adds a step, noting how far down the current one was scrolled. */
+export function step(next: Step) {
+  history.replaceState({ ...now(), y: scrollY }, '')
+  history.pushState(next, '')
+}
+
+/** Goes back to an earlier scroll position once the screen there has been drawn. */
+export const restoreScroll = (e: PopStateEvent) =>
+  requestAnimationFrame(() => requestAnimationFrame(() => scrollTo({ top: (e.state as Step | null)?.y ?? 0 })))
+
+/**
+ * Something opened on top of a screen that the back gesture should close. Call enter
+ * when it opens; leave closes it the same way a swipe back would.
+ */
+export function useLayer(close: () => void) {
+  const depth = useRef(0)
+  const leaving = useRef(false)
+  const latest = useRef(close)
+  latest.current = close
+  useEffect(() => {
+    const pop = (e: PopStateEvent) => {
+      if (!depth.current || ((e.state as Step | null)?.layer ?? 0) >= depth.current) return
+      depth.current = 0
+      leaving.current = false
+      latest.current()
+    }
+    addEventListener('popstate', pop)
+    return () => removeEventListener('popstate', pop)
+  }, [])
+  return {
+    enter: () => {
+      depth.current = (now().layer ?? 0) + 1
+      step({ view: now().view, layer: depth.current })
+    },
+    leave: () => {
+      // A second tap before the first has taken effect must not go back twice.
+      if (leaving.current) return
+      if (!depth.current) return latest.current()
+      leaving.current = true
+      history.back()
+    },
+  }
+}

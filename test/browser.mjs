@@ -130,6 +130,30 @@ try {
   check(text.some((t) => t.includes('5... Nxd5') && t.includes('4 games')), 'groups the repeated 5...Nxd5 mistake')
   check(text[0].includes('Nxd5'), 'ranks the common mistake first')
   await shot('mistakes')
+  // Going back: closes what is open, then returns to the screen before
+  if (phone) {
+    const tall = page.viewportSize()
+    await page.setViewportSize({ width: tall.width, height: 380 })
+    await page.evaluate(() => scrollTo(0, 60))
+    const y = await page.evaluate(() => scrollY)
+    await rows.last().click()
+    await page.getByRole('button', { name: 'All mistakes' }).waitFor()
+    check((await page.evaluate(() => scrollY)) === 0, 'a mistake opens at the top')
+    await page.goBack()
+    await rows.first().waitFor()
+    await page.waitForFunction((y) => scrollY === y, y)
+    check(y > 0, `swiping back closes the mistake, where you were in the list (${y}px down)`)
+    await page.setViewportSize(tall)
+  }
+  await tab('Drill')
+  await page.getByRole('button', { name: 'Drill options' }).click()
+  await page.getByText('More options').waitFor()
+  await page.goBack()
+  await page.locator('dialog').waitFor({ state: 'detached' })
+  check(await page.getByRole('button', { name: 'Drill options' }).isVisible(), 'swiping back closes the options and stays on the drill')
+  await page.goBack()
+  await rows.first().waitFor()
+  check(page.url().startsWith(server.resolvedUrls.local[0]), 'swiping back again returns to the screen before')
 
   // Main menu
   await page.reload()
@@ -240,7 +264,8 @@ try {
   await page.getByText('Reached move 6').waitFor({ timeout: 20_000 })
   check(true, 'practice lines stop at move 6')
   await shot('play-on')
-  await page.getByRole('button', { name: 'Back to drill' }).click()
+  // On a phone by swiping back, which has to do the same as the button
+  await (phone ? page.goBack() : page.getByRole('button', { name: 'Back to drill' }).click())
   await page.getByText('Coming back soon').waitFor()
   await page.getByRole('button', { name: 'Next', exact: true }).waitFor()
   check(true, 'playing on comes back to the drill where you left it')
