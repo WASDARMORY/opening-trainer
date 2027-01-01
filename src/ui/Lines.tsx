@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
-import { BUILD_MOVES, findOpenings, groupLines, POPULAR, type LineGroup } from '../core/lines'
+import { findOpenings, fullLength, GOOD_MOVES, groupLines, POPULAR, type LineGroup } from '../core/lines'
 import { playedOpenings } from '../core/model'
 import { numbered } from '../core/position'
 import type { Color } from '../core/types'
@@ -59,7 +59,7 @@ export function Lines({ back }: { back: () => void }) {
           <h2>My lines</h2>
           <p className="muted small">
             {groups.length ? 'Your moves here are the answers in drills. Practice plays the opponent\'s too.'
-              : `Pick an opening, then play both sides to move ${BUILD_MOVES}. Your moves become the answers in drills. Practice a line to get your opponent's replies too.`}
+              : `Pick an opening, then play both sides to about move ${GOOD_MOVES}. Your moves become the answers in drills. Practice a line to get your opponent's replies too.`}
           </p>
         </div>
         <div className="row"><button className={groups.length ? '' : 'primary'} onClick={() => show({ at: 'choose' })}>{groups.length ? 'Add an opening' : 'Choose an opening'}</button></div>
@@ -91,6 +91,9 @@ function Group({ group: { color, opening, lead, lines }, build, practice, remove
           return (
             <li key={l.id}>
               <button className="link built" onClick={() => build({ color, opening, lead, sans: l.sans })}>{text}</button>
+              {l.sans.length < fullLength(color, GOOD_MOVES) && (
+                <button className="quiet" aria-label={`Extend ${text}`} onClick={() => build({ color, opening, lead, sans: l.sans, atEnd: true })}>Extend</button>
+              )}
               <IconButton icon="close" label={`Remove ${text}`} onClick={() => remove(l.id)} />
             </li>
           )

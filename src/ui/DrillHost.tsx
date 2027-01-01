@@ -1,6 +1,6 @@
 import { createContext, useContext, useMemo, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { fullLength } from '../core/lines'
+import { fullLength, MAX_MOVES, MIN_MOVES } from '../core/lines'
 import { nameOpening, turnOf } from '../core/position'
 import type { Color, MoveSource } from '../core/types'
 import { store } from '../services/store'
@@ -77,13 +77,13 @@ export const firstUnset = (color: Color, keys: string[], ucis: string[], from: n
 
 /**
  * What to open the builder with from a point in a drill. Part way, you carry on from
- * there; a line that is already full length is offered whole, from where it left your moves.
+ * there; one that is over, and long enough, is offered whole from where it left your moves.
  */
-export function planFrom(color: Color, keys: string[], ucis: string[], sans: string[], from: number): Plan | null {
+export function planFrom(color: Color, keys: string[], ucis: string[], sans: string[], from: number, over = false): Plan | null {
   const ply = sans.length
-  const end = fullLength(color)
+  const end = fullLength(color, MAX_MOVES)
   if (!ply) return null
-  if (ply < end) return { color, opening: nameOpening(keys).opening, lead: sans }
+  if (ply < end && !(over && ply >= fullLength(color, MIN_MOVES))) return { color, opening: nameOpening(keys).opening, lead: sans }
   const start = firstUnset(color, keys, ucis.slice(0, end), from)
   if (start < 0) return null
   return { color, opening: nameOpening(keys.slice(0, end + 1)).opening, lead: sans.slice(0, start), sans: sans.slice(0, end), atEnd: true }

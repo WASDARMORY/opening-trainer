@@ -109,7 +109,8 @@ export function LineDrill({ from, back, built }: { from: Spot | null; back: () =
     const id = ++run.current
     void (async () => {
       const { drill } = store.settings
-      if (Math.ceil(ply / 2) >= drill.lineMoves) return setOver('Line finished')
+      // A line you built ends where you ended it.
+      if (built ? !store.setMoves(line.color, key).length : Math.ceil(ply / 2) >= drill.lineMoves) return setOver('Line finished')
       const [next] = await Promise.all([
         store.reply(line.color, line.keys, built).catch(() => null),
         new Promise((r) => setTimeout(r, THINK)),
@@ -188,7 +189,7 @@ export function LineDrill({ from, back, built }: { from: Spot | null; back: () =
     return s.chosen(line.color, line.keys[at]).length ? { from: 'line', title: 'You set a move here', detail } : { from: 'engine', title: 'No move set here', detail }
   }
   const off = firstUnset(line.color, line.keys, line.ucis, base) >= 0 || (yours && !s.chosen(line.color, key).length)
-  const plan = off && !wrong && over !== 'Game over' ? planFrom(line.color, line.keys, line.ucis, line.sans, base) : null
+  const plan = off && !wrong && over !== 'Game over' ? planFrom(line.color, line.keys, line.ucis, line.sans, base, !!over) : null
 
   const picked = listPicked(pickedFor(d, line.color))
   const side = line.color === 'w' ? 'White' : 'Black'

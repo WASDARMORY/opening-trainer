@@ -206,6 +206,12 @@ try {
     await page.setViewportSize(tall)
   }
   await tab('Drill')
+  // The rest of this run uses short lines
+  await page.getByRole('button', { name: 'Play the line' }).click()
+  const length = page.getByRole('group', { name: 'Line length' })
+  check(await length.getByRole('button', { name: '8', exact: true, pressed: true }).isVisible(), 'practice lines run to move 8 unless you change it')
+  await length.getByRole('button', { name: '6', exact: true }).click()
+  await page.getByRole('button', { name: 'Review', exact: true }).click()
   await page.getByText('3 due today').waitFor()
   check((await page.locator('.squares').count()) === 0 && (await page.getByText('Practice as').isVisible()), 'the drill page starts with the options, not a drill')
   const go = await page.getByRole('button', { name: 'Start', exact: true }).boundingBox()

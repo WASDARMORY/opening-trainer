@@ -24,7 +24,10 @@ it('checks again when the old result cannot answer the question', () => {
 it('shortens settings saved before the change once, keeping everything else', () => {
   const old = { username: 'me', openingMoves: 12, threshold: 7, drill: { lineMoves: 15, evalBar: false } }
   const now = upgradeSettings(old)
-  expect(now).toMatchObject({ username: 'me', openingMoves: 6, threshold: 7, drill: { lineMoves: 6, evalBar: false } })
+  expect(now).toMatchObject({ username: 'me', openingMoves: 6, threshold: 7, drill: { lineMoves: 8, evalBar: false } })
+  expect(upgradeSettings({ version: 2, drill: { lineMoves: 6 } }).drill.lineMoves).toBe(8)
+  expect(upgradeSettings({ version: 2, drill: { lineMoves: 10 } }).drill.lineMoves).toBe(10)
+  expect(upgradeSettings({ version: 3, drill: { lineMoves: 6 } }).drill.lineMoves).toBe(6)
   // A longer length chosen afterwards stays.
   const later = { ...now, openingMoves: 10, drill: { ...now.drill, lineMoves: 10 } }
   expect(upgradeSettings(later)).toEqual(later)
