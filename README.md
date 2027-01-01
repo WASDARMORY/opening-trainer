@@ -39,6 +39,12 @@ play, then the one master players choose most, then Stockfish's favorite. You ca
 **Building lines.** *My lines*, on the **Repertoire** page, lets you pick an opening and play both
 sides from there to move 6. Your moves become the answers in drills and your opponent's become
 the replies you get; the opening's own moves are not set. Removing a line puts back what it replaced.
+Stockfish shows its three best moves as you go and keeps looking deeper, and each of your moves is
+rated. **Take back** undoes your move and the reply to it. Turn **Stockfish** off there to work
+without hints.
+
+**Flip board.** The button with two arrows under any board turns it around. It stays that way
+on every board until you press it again.
 
 **Positions, not move orders.** Everything is stored by position, so transpositions share
 one answer.

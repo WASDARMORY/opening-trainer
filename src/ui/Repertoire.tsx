@@ -73,6 +73,15 @@ function Explore({ start, build }: { start: Spot; build: () => void }) {
     setAwaiting(mine && Math.ceil((at + 1) / 2) < lineMoves)
   }
 
+  /**
+   * Stepping through the line calls off a reply on its way, which would replace the moves
+   * ahead. Coming forward to your latest move asks for it again.
+   */
+  const step = (to: number) => {
+    setAwaiting(to > 0 && to === walk.sans.length)
+    walk.go(to)
+  }
+
   // The opponent answers by itself.
   useEffect(() => {
     if (!awaiting || !autoReply || yours || over) return
@@ -173,7 +182,7 @@ function Explore({ start, build }: { start: Spot; build: () => void }) {
         <div className="stage">
           <Board position={key} color={color} last={ucis[at - 1]} onMove={over ? undefined : (u) => add(u, yours)}
             evalAt={evalBar ? key : null} arrows={entry && open ? [{ uci: entry.uci, tone: 'good' }] : []} />
-          <WalkBar walk={walk}>{said.key === key ? said.text : yours ? 'Your move' : over ? '' : awaiting && autoReply ? 'Opponent to move…' : 'Pick a reply'}</WalkBar>
+          <WalkBar walk={{ ...walk, go: step }}>{said.key === key ? said.text : yours ? 'Your move' : over ? '' : awaiting && autoReply ? 'Opponent to move…' : 'Pick a reply'}</WalkBar>
         </div>
         <section className="panel">
           {(over || stuck) && (

@@ -10,7 +10,8 @@ import { useLayer } from './back'
 import { Board } from './Board'
 import { Icon, IconButton } from './Icon'
 import { LineDrill } from './LineDrill'
-import { Choice, focus, OddsTable, OpeningName, plural } from './parts'
+import { LiveLines, MoveCheck, useLive } from './LiveEngine'
+import { Choice, focus, OddsTable, OpeningName, plural, Switch } from './parts'
 import { LineMoves, useWalk, WalkBar } from './Walk'
 
 const side = (c: Color) => (c === 'w' ? 'White' : 'Black')
@@ -163,9 +164,8 @@ function ChooseOpening({ pick }: { pick: (plan: Plan) => void }) {
 /** Play both sides from an opening to the full length, then save it. */
 function Builder({ plan: { color, opening, lead, sans: saved }, done }: { plan: Plan; done: () => void }) {
   const s = useStore()
-  const { evalBar, publicGames } = s.settings.drill
+  const { evalBar, liveEngine, publicGames } = s.settings.drill
   const [sans, setSans] = useState(saved ?? lead)
-  const [cost, setCost] = useState({ key: '', text: '' })
   const [, redraw] = useState(0)
   const start = lead.length
   const walk = useWalk('build', START, sans, start)
@@ -175,6 +175,9 @@ function Builder({ plan: { color, opening, lead, sans: saved }, done }: { plan: 
   const end = fullLength(color)
   const full = (ply: number) => ply >= end || (ply > start && new Chess(fenOf(keys[ply])).isGameOver())
   const over = full(at)
+  const playing = at >= start && !over
+  const following = liveEngine && playing
+  const live = useLive(key, following)
   const line = { color, opening, start, sans: walk.sans }
   const have = s.lines.some((l) => l.id === lineId(line))
   const set = s.setMoves(color, key)
@@ -184,22 +187,8 @@ function Builder({ plan: { color, opening, lead, sans: saved }, done }: { plan: 
     if (wantPublic) void store.getPublic(key).then(() => redraw((n) => n + 1)).catch(() => {})
   }, [key, wantPublic])
 
-  // Says so when a move you are about to set is a mistake. It stays your choice.
+  // Your latest move is rated, so you know before you set it. It stays your choice.
   const mine = [at - 1, at - 2].find((i) => i >= start && turnOf(keys[i]) === color)
-  const [from, uci] = mine === undefined ? ['', ''] : [keys[mine], ucis[mine]]
-  useEffect(() => {
-    if (!uci) return
-    let current = true
-    void store.judge(from, uci).then((j) => {
-      if (!current || !j || j.loss < store.settings.threshold) return
-      const best = play(from, j.best.uci)?.san
-      setCost({ key: from + uci, text: `${play(from, uci)?.san} costs about ${Math.round(j.loss)}% win chance.${best ? ` Stockfish prefers ${best}.` : ''}` })
-    }).catch(() => {})
-    return () => {
-      current = false
-    }
-  }, [from, uci])
-
   const add = (move: string) => {
     const m = play(key, move)
     if (!m) return
@@ -215,12 +204,12 @@ function Builder({ plan: { color, opening, lead, sans: saved }, done }: { plan: 
   const games = [...(s.model(color).nodes.get(key)?.moves.values() ?? [])].sort((a, b) => b.games - a.games)
   const odds = yours || over ? [] : replyOdds(s.model(color), key, s.publicLookup, s.settings.drill)
   const choices = [...new Map([...set, ...games.slice(0, 4)].map((m) => [m.uci, m.san]))]
-  const playing = at >= start && !over
 
   return (
     <div className="split">
       <div className="stage">
-        <Board position={key} color={color} last={ucis[at - 1]} evalAt={evalBar ? key : null} onMove={playing ? add : undefined} />
+        <Board position={key} color={color} last={ucis[at - 1]} evalAt={evalBar ? key : null} live={following ? live : undefined}
+          onMove={playing ? add : undefined} />
         <WalkBar walk={walk}>{!playing ? '' : yours ? 'Your move' : "Opponent's move"}</WalkBar>
       </div>
       <section className="panel drill">
@@ -235,12 +224,23 @@ function Builder({ plan: { color, opening, lead, sans: saved }, done }: { plan: 
         ) : (
           <div className="row"><button className="primary" ref={focus} onClick={() => void s.addLine(line)}>Save line</button></div>
         ))}
+        {mine !== undefined && !(over && have) && (
+          <MoveCheck position={keys[mine]} uci={ucis[mine]} san={walk.sans[mine]} check={liveEngine} takeBack={() => walk.go(mine)} />
+        )}
+        {playing && (
+          <div>
+            <div className="bar-row">
+              <Switch label="Stockfish" on={liveEngine} set={(on) => void s.saveDrill({ liveEngine: on })} />
+              {live && live.depth > 0 && <span className="muted small">Depth {live.depth}{live.done ? '' : '…'}</span>}
+            </div>
+            {liveEngine && <LiveLines position={key} ply={at} live={live} onPick={add} />}
+          </div>
+        )}
         <div>
           <OpeningName name={opening} />
           <p className="muted small">As {side(color)} · {over ? `All ${BUILD_MOVES} moves` : `Move ${Math.floor(at / 2) + 1} of ${BUILD_MOVES}`}</p>
         </div>
         <LineMoves walk={walk} />
-        {cost.key === from + uci && uci && <p className="notice">{cost.text}</p>}
         {playing && !yours && (
           <>
             {set.length > 0 && <p className="small">Already in your lines: {set.map((m) => m.san).join(', ')}</p>}

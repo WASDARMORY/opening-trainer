@@ -1,3 +1,4 @@
+import { Chess } from 'chess.js'
 import { useSyncExternalStore } from 'react'
 import { analysisSig, chooseMove, findMistake, isGood, judge, NoAnswer, shorten, winPct, type Judgement } from '../core/analyze'
 import { explain, type Explanation } from '../core/explain'
@@ -7,11 +8,11 @@ import {
 } from '../core/model'
 import { lineId, setAt, setBy, type SetMove } from '../core/lines'
 import { gameFromPgn, splitPgn } from '../core/pgn'
-import { entryId, play, toSan, turnOf } from '../core/position'
+import { entryId, fenOf, play, toSan, turnOf } from '../core/position'
 import { grade, newCard, reviewFromGame } from '../core/srs'
 import {
   DEFAULT_SETTINGS, upgradeSettings,
-  type BuiltLine, type Color, type DrillSettings, type Entry, type Game, type Mistake, type PublicMove, type Search, type Settings,
+  type BuiltLine, type Color, type DrillSettings, type Entry, type Game, type Live, type Mistake, type PublicMove, type Search, type Settings,
 } from '../core/types'
 import { fetchGames } from './chesscom'
 import { db } from './db'
@@ -29,6 +30,12 @@ const message = (e: unknown) => (e instanceof Error ? e.message : String(e))
 const LOOKUP_WAIT = 2500
 /** Pause public lookups this long after Lichess refuses one. */
 const PUBLIC_PAUSE = 60_000
+
+/** Live analysis shows this many moves, and looks this much deeper than other checks. */
+const LIVE_LINES = 3
+const LIVE_EXTRA = 4
+/** The first few depths change too quickly to be worth showing. */
+const LIVE_FROM = 8
 
 /** Phones get fewer engines, to spare memory and battery. */
 function engineCount() {
@@ -276,17 +283,50 @@ class Store {
       // Saved results are a shortcut, so carry on without them if storage fails.
       const hit = await db().then((d) => d.get('evals', id)).catch(() => undefined)
       if (hit) return hit
-      this.pool ??= new EnginePool(
-        () => workerTransport((m) => this.fail(`Stockfish stopped working: ${m}`)),
-        engineCount(),
-      )
-      const lines = await this.pool.search(key, o)
+      const lines = await this.engines().search(key, o)
       if (lines.length) await db().then((d) => d.put('evals', lines, id)).catch(() => {})
       return lines
     })()
     this.inFlight.set(id, run)
     void run.finally(() => this.inFlight.delete(id)).catch(() => {})
     return run
+  }
+
+  private engines() {
+    return (this.pool ??= new EnginePool(
+      () => workerTransport((m) => this.fail(`Stockfish stopped working: ${m}`)),
+      engineCount(),
+    ))
+  }
+
+  /** Kept until the app closes, so stepping back shows what was found before. */
+  private seen = new Map<string, Live>()
+
+  /** Reports Stockfish's best moves as it finds them. Returns a function that stops it. */
+  live(key: string, show: (live: Live) => void): () => void {
+    const depth = this.settings.deepDepth + LIVE_EXTRA
+    let best = this.seen.get(key)
+    if (best) show(best)
+    if (best?.done && (best.depth >= depth || !best.lines.length)) return () => {}
+    const legal = new Chess(fenOf(key)).moves().length
+    const update = (next: Live) => {
+      // A search that was pushed aside starts again, so wait until it is further than before.
+      if (next.depth < (best?.depth ?? 0)) return
+      best = next
+      this.seen.set(key, next)
+      show(next)
+    }
+    if (!legal) {
+      update({ key, lines: [], depth: 0, done: true })
+      return () => {}
+    }
+    let reached = 0
+    const { result, stop } = this.engines().live(key, { depth, multipv: Math.min(LIVE_LINES, legal) }, (lines, d) => {
+      reached = d
+      if (d >= LIVE_FROM) update({ key, lines, depth: d, done: false })
+    })
+    void result.then((lines) => lines && update({ key, lines, depth: reached, done: true }))
+    return stop
   }
 
   get pending(): number {

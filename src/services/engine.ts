@@ -8,13 +8,14 @@ export interface Transport {
   close(): void
 }
 
-export function parseInfo(text: string): (EngineLine & { index: number }) | null {
+export function parseInfo(text: string): (EngineLine & { index: number; depth: number }) | null {
   if (!text.startsWith('info ') || /\b(lower|upper)bound\b/.test(text)) return null
   const score = / score (cp|mate) (-?\d+)/.exec(text)
   const pv = / pv (.+)$/.exec(text)
   if (!score || !pv) return null
   const moves = pv[1].trim().split(/\s+/)
   return {
+    depth: Number(/ depth (\d+)/.exec(text)?.[1] ?? 0),
     index: Number(/ multipv (\d+)/.exec(text)?.[1] ?? 1),
     uci: moves[0],
     pv: moves,
@@ -31,7 +32,11 @@ const GRACE = 4000
 /** The first search also has to download and start Stockfish. */
 const LOADING = 30_000
 
+/** Called each time a search has looked one move deeper. */
+export type Watch = (lines: EngineLine[], depth: number) => void
+
 class Engine {
+  private watch: { at: number; tell: Watch } | null = null
   private lines = new Map<number, EngineLine>()
   private done: ((lines: EngineLine[]) => void) | null = null
   private loaded = false
@@ -40,7 +45,7 @@ class Engine {
     transport.listen((text) => {
       this.loaded = true
       if (text.startsWith('bestmove')) {
-        const lines = [...this.lines.entries()].sort((a, b) => a[0] - b[0]).map((e) => e[1])
+        const lines = this.sorted()
         const done = this.done
         this.done = null
         done?.(lines)
@@ -48,21 +53,28 @@ class Engine {
       }
       const info = parseInfo(text)
       if (!info) return
-      const { index, ...line } = info
+      const { index, depth, ...line } = info
       this.lines.set(index, line)
+      // Stockfish reports its lines in order, so the last one completes the set.
+      if (this.done && index === this.watch?.at) this.watch.tell(this.sorted(), depth)
     })
     transport.send('uci')
     transport.send('setoption name Hash value 32')
   }
 
+  private sorted() {
+    return [...this.lines.entries()].sort((a, b) => a[0] - b[0]).map((e) => e[1])
+  }
+
   /** Gives null if the engine never answers. Phones can kill it while the app is in the background. */
-  search(key: string, o: SearchOptions, cap: number): Promise<EngineLine[] | null> {
+  search(key: string, o: SearchOptions, cap: number, watch?: Watch): Promise<EngineLine[] | null> {
     return new Promise((resolve) => {
       const timer = setTimeout(() => {
         this.done = null
         resolve(null)
       }, cap + (this.loaded ? GRACE : LOADING))
       this.lines = new Map()
+      this.watch = watch ? { at: o.multipv ?? 1, tell: watch } : null
       this.done = (lines) => {
         clearTimeout(timer)
         resolve(lines)
@@ -88,13 +100,19 @@ interface Job {
   options: SearchOptions
   resolve: (lines: EngineLine[]) => void
   urgent: boolean
+  /** Set for a search someone is watching. */
+  watch?: Watch
+  cancelled?: boolean
   interrupted: boolean
   tries: number
 }
 
+const rank = (j: Job) => (j.urgent ? 2 : j.watch ? 1 : 0)
+
 /**
- * Shares searches between several engines. Urgent ones (drills) go first, and push
- * background work aside when every engine is busy, so a drill never waits for it.
+ * Shares searches between several engines. Urgent ones (drills) go first, then the one
+ * being watched, then background work. When every engine is busy, a search pushes a less
+ * important one aside instead of waiting for it.
  */
 export class EnginePool {
   private idle: Engine[]
@@ -111,6 +129,38 @@ export class EnginePool {
       this.next()
     })
 
+  /**
+   * A search that reports as it goes. Ask for no more lines than there are legal moves.
+   * Gives null if it was stopped early or the engine failed.
+   */
+  live(key: string, options: SearchOptions, watch: Watch): { result: Promise<EngineLine[] | null>; stop: () => void } {
+    let job!: Job
+    const result = new Promise<EngineLine[] | null>((resolve) => {
+      job = {
+        key, options, urgent: false, interrupted: false, tries: 0,
+        watch: (lines, depth) => void (job.cancelled || watch(lines, depth)),
+        resolve: (lines) => resolve(job.cancelled || !lines.length ? null : lines),
+      }
+      this.add(job)
+      this.next()
+    })
+    const stop = () => {
+      if (job.cancelled) return
+      job.cancelled = true
+      const waiting = this.queue.indexOf(job)
+      if (waiting >= 0) {
+        this.queue.splice(waiting, 1)
+        return job.resolve([])
+      }
+      for (const [engine, j] of this.busy) {
+        if (j !== job || j.interrupted) continue
+        j.interrupted = true
+        engine.stop()
+      }
+    }
+    return { result, stop }
+  }
+
   /** Moves a search that was asked for in the background to the front. */
   hurry(key: string, o: SearchOptions) {
     const same = (j: Job) =>
@@ -124,35 +174,34 @@ export class EnginePool {
     this.next()
   }
 
-  /** Urgent jobs wait in order, ahead of all others. */
+  /** Jobs wait in order, behind more important ones. */
   private add(job: Job, front = false) {
-    const urgent = this.queue.filter((j) => j.urgent).length
-    if (job.urgent) this.queue.splice(front ? 0 : urgent, 0, job)
-    else if (front) this.queue.splice(urgent, 0, job)
-    else this.queue.push(job)
+    const at = this.queue.findIndex((j) => (front ? rank(j) <= rank(job) : rank(j) < rank(job)))
+    this.queue.splice(at < 0 ? this.queue.length : at, 0, job)
   }
 
   private next() {
     while (this.idle.length && this.queue.length) void this.run(this.idle.pop()!, this.queue.shift()!)
-    const waiting = this.queue.filter((j) => j.urgent).length
+    // Engines already told to stop will take the first jobs in the queue.
     const giving = [...this.busy.values()].filter((j) => j.interrupted).length
-    const background = [...this.busy].filter(([, j]) => !j.urgent && !j.interrupted)
-    for (const [engine, job] of background.slice(0, Math.max(0, waiting - giving))) {
-      job.interrupted = true
-      engine.stop()
+    for (const job of this.queue.slice(giving)) {
+      const [least] = [...this.busy].filter(([, j]) => !j.interrupted).sort((a, b) => rank(a[1]) - rank(b[1]))
+      if (!least || rank(least[1]) >= rank(job)) break
+      least[1].interrupted = true
+      least[0].stop()
     }
   }
 
   private async run(engine: Engine, job: Job) {
     this.busy.set(engine, job)
-    const lines = await engine.search(job.key, job.options, job.urgent ? URGENT_CAP : CAP)
+    const lines = await engine.search(job.key, job.options, job.urgent ? URGENT_CAP : CAP, job.watch)
     this.busy.delete(engine)
     if (lines) this.idle.push(engine)
     else {
       engine.close()
       this.idle.push(new Engine(this.create()))
     }
-    const again = job.interrupted || (!lines && job.tries++ < 1)
+    const again = !job.cancelled && (job.interrupted || (!lines && job.tries++ < 1))
     job.interrupted = false
     if (again) this.add(job, true)
     else job.resolve(lines ?? [])

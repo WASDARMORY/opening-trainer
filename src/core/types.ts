@@ -103,6 +103,15 @@ export interface SearchOptions {
   urgent?: boolean
 }
 
+/** What Stockfish thinks of a position so far. */
+export interface Live {
+  key: string
+  /** Best moves first. Empty only when the game is over. */
+  lines: EngineLine[]
+  depth: number
+  done: boolean
+}
+
 export type Search = (key: string, options: SearchOptions) => Promise<EngineLine[]>
 
 /** Opponent (or master) move counts from a public database. */
@@ -130,6 +139,10 @@ export interface DrillSettings {
   /** Positions never drilled before that Review brings in each day. */
   newPerDay: number
   evalBar: boolean
+  /** Show every board from the opponent's side. */
+  flipped: boolean
+  /** Show Stockfish's best moves, as it finds them, while you build a line. */
+  liveEngine: boolean
   /** How many moves a practice line can run. */
   lineMoves: number
   /** Have the opponent answer by itself while you explore the repertoire. */
@@ -183,6 +196,8 @@ export const DEFAULT_SETTINGS: Settings = {
     dueOnly: true,
     newPerDay: 10,
     evalBar: true,
+    flipped: false,
+    liveEngine: true,
     lineMoves: 6,
     keepGoing: true,
     autoReply: true,

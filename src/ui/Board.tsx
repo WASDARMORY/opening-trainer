@@ -2,7 +2,8 @@ import { Chess, type Square } from 'chess.js'
 import { useEffect, useMemo, useState, type CSSProperties } from 'react'
 import { Chessboard } from 'react-chessboard'
 import { fenOf, play } from '../core/position'
-import type { Color } from '../core/types'
+import type { Color, Live } from '../core/types'
+import { useStore } from '../services/store'
 import { EvalBar } from './EvalBar'
 
 export interface Arrow {
@@ -12,6 +13,7 @@ export interface Arrow {
 
 interface Props {
   position: string
+  /** The side you play, at the bottom unless the board is flipped. */
   color: Color
   /** Called with a legal move in UCI. Leave out for a board you can only look at. */
   onMove?: (uci: string) => void
@@ -19,11 +21,15 @@ interface Props {
   arrows?: Arrow[]
   /** Position the eval bar describes, if not the one shown. Null hides the bar. */
   evalAt?: string | null
+  /** Live analysis for the eval bar to follow. */
+  live?: Live | null
 }
 
 const TONES = { good: '#2f9e5b', bad: '#d4483b' }
 
-export function Board({ position, color, onMove, last, arrows = [], evalAt = position }: Props) {
+export function Board({ position, color, onMove, last, arrows = [], evalAt = position, live }: Props) {
+  const { flipped } = useStore().settings.drill
+  const bottom: Color = (color === 'w') === flipped ? 'b' : 'w'
   const [picked, setPicked] = useState<string | null>(null)
   useEffect(() => setPicked(null), [position, onMove === undefined])
 
@@ -58,12 +64,12 @@ export function Board({ position, color, onMove, last, arrows = [], evalAt = pos
 
   return (
     <div className={`board ${evalAt ? 'with-eval' : ''}`}>
-      {evalAt && <EvalBar position={evalAt} color={color} />}
+      {evalAt && <EvalBar position={evalAt} color={bottom} live={live} />}
       <div className="squares">
       <Chessboard
         options={{
           position: fenOf(position),
-          boardOrientation: color === 'w' ? 'white' : 'black',
+          boardOrientation: bottom === 'w' ? 'white' : 'black',
           allowDragging: !!onMove,
           canDragPiece: ({ piece }) => piece.pieceType[0] === turn,
           // Fingers wobble. Without some slack, most taps on a phone would count as drags.
