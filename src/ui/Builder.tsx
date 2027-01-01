@@ -105,7 +105,7 @@ export function Builder({ plan: { color, opening, lead, sans: saved, atEnd, whol
             {!over && <span className="muted small">{long ? 'Or play on' : `Or play on. ${GOOD_MOVES} moves is a good length`}</span>}
           </div>
         ))}
-        {canInclude && !have && <Switch label="Set the moves before this too" on={include} set={setInclude} />}
+        {ready && canInclude && !have && <Switch label="Set the moves before this too" on={include} set={setInclude} />}
         {ready && <Development position={key} color={color} />}
         {mine !== undefined && !have && (
           <MoveCheck position={keys[mine]} uci={ucis[mine]} san={walk.sans[mine]} check={liveEngine} takeBack={() => walk.go(mine)} />

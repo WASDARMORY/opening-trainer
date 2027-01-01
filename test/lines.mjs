@@ -425,6 +425,18 @@ async function keeps() {
     await shot('review')
     check(true, 'and shows the one you saved')
 
+    // Two lines with different moves in one position: either is right
+    const two = [['e4', 'e5', 'Nc3', 'Nf6', 'f4'], ['e4', 'e5', 'Nc3', 'Nf6', 'g3']].map((sans) => ({ id: `w|4|${sans.join(' ')}`, color: 'w', opening: 'Vienna Game', start: 4, sans, createdAt: 1, before: {} }))
+    await page.setViewportSize({ width: 1200, height: 860 })
+    await restore({ ...old, entries: [{ ...entry(keyAfter(4), 'f2f4', 'f4', 'manual'), history: [] }], lines: two })
+    await nav('Drill')
+    await page.getByRole('button', { name: 'Review', exact: true }).click()
+    await page.getByRole('button', { name: 'Start', exact: true }).click()
+    await page.getByText('Find the move you saved').waitFor()
+    await click('g2', 'g3')
+    await page.getByText('Correct', { exact: true }).waitFor()
+    check(await page.locator('.origin').getByText('You set g3').isVisible(), 'review takes any of the moves you saved in a position')
+
     // A line saved from a drill can set the moves that led there
     await page.setViewportSize({ width: 1200, height: 860 })
     const black = ['e4', 'c6', 'd4', 'd5']
@@ -437,12 +449,13 @@ async function keeps() {
     await click('e2', 'e4')
     await page.locator('.origin').getByText(/^Stockfish played/).waitFor({ timeout: 20_000 })
     await page.getByRole('button', { name: 'Save from here' }).click()
-    await page.getByRole('switch', { name: 'Set the moves before this too' }).click()
+    check((await page.getByRole('switch', { name: 'Set the moves before this too' }).count()) === 0, 'the choice to set earlier moves waits until there is a line to save')
     for (let i = 0; i < 9; i++) {
       await page.locator('.live-lines .link').first().click()
       await page.waitForFunction((n) => document.querySelectorAll('.line-moves button').length === n, i + 1)
       if (i < 8) await page.locator('.live-lines .link').first().waitFor()
     }
+    await page.getByRole('switch', { name: 'Set the moves before this too' }).click()
     await page.setViewportSize({ width: 390, height: 780 })
     await shot('include')
     await page.setViewportSize({ width: 1200, height: 860 })
@@ -524,6 +537,10 @@ async function people() {
     await page.waitForFunction(() => !document.querySelector('.popular').innerText.includes('…'), null, { timeout: 30_000 })
     check((await row('d4').getByText('Good pick').count()) === 0 && (await row('a3').count()) === 0, 'a move that does worse is no good pick, and flukes are left out')
     check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'it fits a phone')
+    const usual = page.viewportSize()
+    await page.setViewportSize({ width: 320, height: 568 })
+    check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'even a small one')
+    await page.setViewportSize(usual)
     await page.getByText('What this means').tap()
     await shot('both')
 

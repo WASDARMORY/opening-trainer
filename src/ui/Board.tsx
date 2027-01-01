@@ -26,7 +26,7 @@ interface Props {
 }
 
 /** The line Stockfish likes best fades as it goes on. */
-const TONES = { good: '#2f9e5b', bad: '#d4483b', best: '#2f9e5b', reply: 'rgb(70 80 95 / .6)', then: 'rgb(47 158 91 / .5)' }
+const TONES = { good: '#2f9e5b', bad: '#d4483b', best: '#2f9e5b', reply: 'rgb(60 68 82 / .8)', then: 'rgb(47 158 91 / .5)' }
 
 export function Board({ position, color, flipped, onMove, last, arrows = [], evalAt = position, live }: Props) {
   const bottom: Color = (color === 'w') === flipped ? 'b' : 'w'

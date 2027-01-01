@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { TOLERANCE, winPct } from '../core/analyze'
-import { candidates, crowd, pickOf, type Record } from '../core/popular'
+import { candidates, crowd, ENOUGH, pickOf, type Record } from '../core/popular'
 import { play } from '../core/position'
 import type { Color, Live, PublicMove } from '../core/types'
 import { store, useStore } from '../services/store'
@@ -99,7 +99,7 @@ function Group({ record: r, who }: { record?: Record; who: string }) {
             <span className="wdl"><i style={{ width: `${results.won * 100}%` }} /><i style={{ width: `${results.drew * 100}%` }} /><i style={{ width: `${results.lost * 100}%` }} /></span>
             <small>won {pct(results.won)}</small>
           </>
-        ) : <small>few games</small>}
+        ) : r.games < ENOUGH && <small>few games</small>}
       </span>
     </td>
   )
@@ -164,7 +164,7 @@ export function MoveChoices({ position, color, live, check, onPick }: {
         </table>
       ) : <p className="muted">Play the move you want to learn.</p>}
       <div className="small muted" role="status">
-        {s.publicNotice ? (
+        {s.publicNotice && !busy && (!masters || (s.publicReady && !near)) ? (
           <p className="row">{s.publicNotice} <button className="quiet" onClick={retry}>Try again</button></p>
         ) : busy && (s.publicReady || !s.mastersLocked) && !level && !top ? <p>Looking up what people play…</p>
           : gone ? <p>Too rare for either database. Go by Stockfish and what you understand.</p>
