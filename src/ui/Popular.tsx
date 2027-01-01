@@ -4,6 +4,7 @@ import { candidates, crowd, ENOUGH, pickOf, type Record } from '../core/popular'
 import type { Odds } from '../core/model'
 import { numbered, play, toSan } from '../core/position'
 import type { Color, EngineLine, Live, PublicMove } from '../core/types'
+import { bandOf, STRONG } from '../services/explorer'
 import { store, useStore } from '../services/store'
 import { More, pct, plural } from './parts'
 
@@ -11,18 +12,18 @@ import { More, pct, plural } from './parts'
 const SETTLE = 300
 
 interface Found {
-  near?: PublicMove[]
+  strong?: PublicMove[]
   masters?: PublicMove[]
   busy: boolean
   retry: () => void
 }
 
-/** What players near your rating, and masters, do in a position. */
+/** What strong amateurs, and masters, do in a position. */
 function usePublic(key: string, on: boolean): Found {
   const s = useStore()
   const [asked, setAsked] = useState({ key: '', done: false })
   const [tries, setTries] = useState(0)
-  const near = s.publicLookup(key)
+  const strong = s.strongLookup(key)
   const masters = s.mastersLookup(key)
   const { lichessToken } = s.settings
   useEffect(() => {
@@ -31,7 +32,7 @@ function usePublic(key: string, on: boolean): Found {
     setAsked({ key, done: false })
     const timer = setTimeout(() => {
       const look = { results: true, soon: true }
-      void Promise.all([store.getPublic(key, false, look), store.getPublic(key, true, look)])
+      void Promise.all([store.getPublic(key, 'strong', look), store.getPublic(key, 'masters', look)])
         .catch(() => {})
         .then(() => current && setAsked({ key, done: true }))
     }, SETTLE)
@@ -44,7 +45,7 @@ function usePublic(key: string, on: boolean): Found {
     store.retryPublic()
     setTries((n) => n + 1)
   }
-  return { near, masters, busy: asked.key !== key || !asked.done, retry }
+  return { strong, masters, busy: asked.key !== key || !asked.done, retry }
 }
 
 interface Rating {
@@ -139,7 +140,7 @@ export function MoveChoices({ position, ply, color, yours, odds, live, check, on
   const s = useStore()
   const found = usePublic(position, yours)
   const { busy, retry } = found
-  const [near, masters] = yours ? [found.near, found.masters] : []
+  const [strong, masters] = yours ? [found.strong, found.masters] : []
   const [longFor, setLongFor] = useState('')
   const best = check && live?.key === position ? live.lines : []
   const every = candidates({
@@ -149,7 +150,7 @@ export function MoveChoices({ position, ply, color, yours, odds, live, check, on
       const m = play(position, l.uci)
       return m ? [{ uci: l.uci, san: m.san }] : []
     }),
-    near: yours ? near : odds.map((o) => ({ uci: o.uci, san: o.san, games: o.chance })),
+    near: yours ? strong : odds.map((o) => ({ uci: o.uci, san: o.san, games: o.chance })),
     masters,
   }, longFor === position ? 12 : SHORT + 1)
   const more = longFor !== position && every.length > SHORT
@@ -157,7 +158,7 @@ export function MoveChoices({ position, ply, color, yours, odds, live, check, on
   const extra = more ? every.findLast((r) => !r.set && r.uci !== best[0]?.uci) : undefined
   const rows = every.filter((r) => r !== extra)
   const ratings = useRatings(position, rows.map((r) => r.uci), live, check)
-  const level = near?.length ? crowd(near, color) : undefined
+  const level = strong?.length ? crowd(strong, color) : undefined
   const top = masters?.length ? crowd(masters, color) : undefined
   const chance = new Map(odds.map((o) => [o.uci, o.chance]))
   const pv = best[0] ? toSan(position, best[0].pv) : []
@@ -172,7 +173,7 @@ export function MoveChoices({ position, ply, color, yours, odds, live, check, on
               <th>{yours ? 'Move' : 'Reply'}</th>
               {check && <th>Stockfish</th>}
               {!yours && odds.length > 0 && <th>Chance</th>}
-              {level && <th>Your level</th>}
+              {level && <th>Strong</th>}
               {top && <th>Masters</th>}
             </tr>
           </thead>
@@ -194,7 +195,7 @@ export function MoveChoices({ position, ply, color, yours, odds, live, check, on
                   {!yours && odds.length > 0 && (
                     <td className="crowd">{pct(chance.get(r.uci) ?? 0)}<span className="wdl"><i style={{ width: `${(chance.get(r.uci) ?? 0) * 100}%` }} /></span></td>
                   )}
-                  {level && <Group record={level.moves.get(r.uci)} who="Your level" />}
+                  {level && <Group record={level.moves.get(r.uci)} who="Strong players" />}
                   {top && <Group record={top.moves.get(r.uci)} who="Masters" />}
                 </tr>
               )
@@ -205,11 +206,11 @@ export function MoveChoices({ position, ply, color, yours, odds, live, check, on
       {more && <button className="quiet" onClick={() => setLongFor(position)}>More moves</button>}
       {pv.length > 0 && <p className="small muted best-line">Depth {live!.depth}{live!.done ? '' : '…'} · Best line: {numbered(pv, ply)}</p>}
       {yours && <div className="small muted" role="status">
-        {s.publicNotice && !busy && (!masters || (s.publicReady && !near)) ? (
+        {s.publicNotice && !busy && (!masters || (s.publicReady && !strong)) ? (
           <p className="row">{s.publicNotice} <button className="quiet" onClick={retry}>Try again</button></p>
         ) : busy && (s.publicReady || !s.mastersLocked) && !level && !top ? <p>Looking up what people play…</p>
           : gone ? <p>Too rare for either database. Go by Stockfish and what you understand.</p>
-          : !s.publicReady && <p>To see how often people {top ? 'near your rating ' : ''}play and win with each move, connect Lichess in Settings, under Public games. It's free.</p>}
+          : !s.publicReady && <p>To see how often {top ? 'strong amateurs' : 'people'} play and win with each move, connect Lichess in Settings, under Public games. It's free.</p>}
       </div>}
       {(level || top) && (
         <More label="What this means">
@@ -217,7 +218,7 @@ export function MoveChoices({ position, ply, color, yours, odds, live, check, on
           <p><b>Risky but works</b>: it costs something by Stockfish, but people who play it clearly do better than average, as with many gambits. Learn it well if you choose it.</p>
           <p>Under <b>Stockfish</b>, the top figure is the position after the move, in pawns. Plus is better for White.</p>
           <p>Under the others, it is how many play the move. The bar shows wins, draws and losses for your side, left to right.</p>
-          {level && <p><b>Your level</b>: {level.games.toLocaleString()} Lichess games by players rated {s.publicBand} there. Lichess ratings usually run about 200 above Chess.com's.</p>}
+          {level && <p><b>Strong</b>: {level.games.toLocaleString()} Lichess games by players rated {bandOf(STRONG.ratings)} there, or very roughly 1800–2300 on Chess.com. They know their openings, and still play like people.</p>}
           {top && <p><b>Masters</b>: {top.games.toLocaleString()} over-the-board games. Strong players draw more, so they win less often with every move.</p>}
           <p>Results are for everyone who played the move, and stronger players may favor some of them. Small differences mean little.</p>
         </More>

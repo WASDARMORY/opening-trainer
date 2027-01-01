@@ -13,6 +13,12 @@ export class ExplorerError extends Error {
   }
 }
 
+/** Players who know their openings but still play like people, by Lichess rating and game speed. */
+export const STRONG = { ratings: [2000, 2200], speeds: ['blitz', 'rapid'] satisfies TimeClass[] as TimeClass[] }
+
+/** Whose games to look at: players near your rating, strong amateurs or masters. */
+export type Who = 'near' | 'strong' | 'masters'
+
 /** The ratings that groups of players cover, as Lichess counts them. */
 export function bandOf(buckets: number[]): string {
   const end = BUCKETS[BUCKETS.indexOf(buckets.at(-1)!) + 1]

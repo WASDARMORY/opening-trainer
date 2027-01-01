@@ -59,7 +59,7 @@ const CLEAR = 0.02
  * something by Stockfish, but people who play it do clearly better than average, as with many
  * gambits. Either group will do if it plays the move often enough, as the two can disagree.
  */
-export function pickOf(uci: string, loss: number | undefined, near?: Crowd, masters?: Crowd): 'good' | 'risky' | null {
+export function pickOf(uci: string, loss: number | undefined, strong?: Crowd, masters?: Crowd): 'good' | 'risky' | null {
   if (loss === undefined || loss >= TOO_RISKY) return null
   /** How much better than average the move scores, if enough people play it. */
   const edge = (c?: Crowd) => {
@@ -68,8 +68,8 @@ export function pickOf(uci: string, loss: number | undefined, near?: Crowd, mast
   }
   const sound = loss < TOLERANCE
   if (edge(masters) >= -NOISE && loss < TRUSTED) return 'good'
-  if (sound) return edge(near) >= -NOISE ? 'good' : null
-  return Math.max(edge(near), edge(masters)) >= CLEAR ? 'risky' : null
+  if (sound) return edge(strong) >= -NOISE ? 'good' : null
+  return Math.max(edge(strong), edge(masters)) >= CLEAR ? 'risky' : null
 }
 
 export interface Candidate {
