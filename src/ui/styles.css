@@ -138,6 +138,7 @@ input[type=range] { accent-color: var(--accent); }
 .verdict.bad { background: var(--bad-bg); color: var(--bad); }
 .plain { list-style: none; margin: 0; padding: 0; }
 .tag { display: inline-block; padding: 1px 8px; border-radius: 6px; font-size: .8rem; font-weight: 600; background: var(--bg); color: var(--muted); }
+.tag.risky { background: var(--warn-bg); color: var(--ink); }
 .tag.known { background: var(--good-bg); color: var(--good); }
 .tag.missed, .tag.forgotten { background: var(--bad-bg); color: var(--bad); }
 .bad, .loss { color: var(--bad); }
@@ -166,6 +167,20 @@ th:last-child, td:last-child { padding-right: 0; }
 .odds .on { font-weight: 700; }
 .bar { display: inline-block; width: 72px; height: 8px; border-radius: 4px; background: var(--line); vertical-align: middle; overflow: hidden; }
 .bar i { display: block; height: 100%; background: var(--accent); }
+
+/* How people do with each move. */
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.popular { display: grid; gap: 8px; }
+.popular small { display: block; font-size: .8rem; }
+.popular .link { min-width: 44px; min-height: 40px; text-align: left; }
+.popular .tag { margin-right: 4px; white-space: nowrap; }
+.popular td { padding-block: 6px; }
+.popular .cost { font-weight: 600; white-space: nowrap; }
+.crowd { position: relative; width: 24%; font-variant-numeric: tabular-nums; }
+.wdl { display: flex; width: 100%; max-width: 90px; height: 6px; margin: 3px 0; border-radius: 3px; overflow: hidden; }
+.wdl i:nth-child(1) { background: var(--good); }
+.wdl i:nth-child(2) { background: var(--muted); opacity: .45; }
+.wdl i:nth-child(3) { background: var(--bad); }
 
 .progress, .notice { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding: 10px 20px; }
 .progress { background: var(--card); border-bottom: 1px solid var(--line); }

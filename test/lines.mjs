@@ -458,6 +458,96 @@ async function keeps() {
   }
 }
 
-await Promise.all([keeps(), run('phone', { ...devices['iPhone 13'] }), run('wide', { viewport: { width: 1200, height: 860 } })])
+/** What people play, next to Stockfish, when it is your turn in the builder. */
+async function people() {
+  const context = await browser.newContext({ ...devices['iPhone 13'], serviceWorkers: 'block' })
+  const page = await context.newPage()
+  page.setDefaultTimeout(12_000)
+  const problems = []
+  page.on('pageerror', (e) => problems.push(String(e)))
+  const check = (ok, what) => {
+    if (!ok) throw new Error('FAILED: ' + what)
+    console.log('ok  people: ' + what)
+  }
+  const shot = (what) => folder && page.screenshot({ path: `${folder}/lines-people-${what}.png`, fullPage: true })
+  const nav = (n) => page.getByRole('navigation').getByRole('button', { name: n, exact: true }).tap()
+  const headers = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' }
+  const asked = { bare: 0, near: 0, masters: 0 }
+  let down = false
+  try {
+    await page.route('https://api.chess.com/**', (r) => r.abort())
+    await page.route('https://explorer.lichess.org/**', (r) => {
+      if (r.request().method() === 'OPTIONS') return r.fulfill({ status: 204, headers })
+      if (!r.request().headers().authorization) return asked.bare++, r.fulfill({ status: 401, headers })
+      if (down) return r.fulfill({ status: 500, headers })
+      const url = new URL(r.request().url())
+      const masters = url.pathname === '/masters'
+      asked[masters ? 'masters' : 'near']++
+      // After 1. e4 e5 2. Nc3 Nc6
+      const there = url.searchParams.get('fen').startsWith('r1bqkbnr/pppp1ppp/2n5/4p3/4P3/2N5/')
+      const list = masters ? [['f4', 300, 250, 250], ['Bc4', 200, 250, 150], ['g3', 150, 200, 100]]
+        : [['Bc4', 4200, 300, 3500], ['f4', 3600, 200, 2700], ['Nf3', 2500, 200, 2500], ['d4', 900, 50, 950], ['a3', 9, 0, 6]]
+      return r.fulfill({ headers, json: { moves: there ? list.map(([san, white, draws, black]) => ({ san, white, draws, black })) : [] } })
+    })
+    await page.goto(server.resolvedUrls.local[0])
+    const open = async () => {
+      await nav('Repertoire')
+      await page.getByRole('button', { name: /^(Build my|My) lines$/ }).first().tap()
+      await page.getByRole('button', { name: /^(Choose|Add) an opening$/ }).tap()
+      await page.getByRole('button', { name: /^Vienna Game/ }).tap()
+      for (const q of ['b8', 'c6']) await page.locator(`[data-square="${q}"]`).tap()
+      await page.getByRole('heading', { name: 'Your options' }).waitFor()
+    }
+    const row = (san) => page.locator('.popular tr', { has: page.getByRole('button', { name: san, exact: true }) })
+    await open()
+    await page.getByText('connect Lichess in Settings').waitFor()
+    await row('Bc4').getByText(/Best|Good/).first().waitFor({ timeout: 20_000 })
+    check(asked.bare === 1 && (await page.getByText('rejected').count()) === 0, 'without a token it rates moves, and says how to see more')
+    await shot('bare')
+
+    await nav('Home')
+    await page.getByRole('button', { name: 'Settings' }).tap()
+    await page.getByText('Set up', { exact: true }).tap()
+    await page.getByLabel('Lichess token').fill('secret')
+    down = true
+    await page.getByRole('button', { name: 'Save token' }).tap()
+    await open()
+    await page.getByText('Lichess answered with an error (500)').waitFor()
+    down = false
+    await page.getByRole('button', { name: 'Try again' }).tap()
+    await page.getByRole('columnheader', { name: 'Masters' }).waitFor()
+    check(await page.getByRole('columnheader', { name: 'Your level' }).isVisible(), 'after an error, trying again shows both groups')
+    await row('Bc4').getByText('Good pick').waitFor({ timeout: 20_000 })
+    await row('f4').getByText(/Risky, but works|Good pick/).waitFor({ timeout: 20_000 })
+    const text = (await row('f4').innerText()).replace(/\s+/g, ' ')
+    check(/Your level: 30% play it, 6500 games. Won 55%/.test(text) && /Masters: 43% play it, 800 games. Won 38%, drew 31%, lost 31%/.test(text), 'shows how often each group plays a move and wins: ' + text)
+    await page.waitForFunction(() => !document.querySelector('.popular').innerText.includes('…'), null, { timeout: 30_000 })
+    check((await row('d4').getByText('Good pick').count()) === 0 && (await row('a3').count()) === 0, 'a move that does worse is no good pick, and flukes are left out')
+    check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'it fits a phone')
+    await page.getByText('What this means').tap()
+    await shot('both')
+
+    await page.getByRole('switch', { name: 'Stockfish' }).tap()
+    check((await page.getByRole('columnheader', { name: 'Stockfish' }).count()) === 0 && (await page.getByText('Good pick', { exact: true }).count()) <= 1 && await row('f4').isVisible(), 'with Stockfish off, what people play stays')
+    await page.getByRole('switch', { name: 'Stockfish' }).tap()
+    await row('f4').getByRole('button').tap()
+    await page.locator('[data-square="f4"] [data-piece="wP"]').waitFor()
+    check(true, 'tapping a move plays it')
+    const before = asked.near + asked.masters
+    await page.getByRole('button', { name: 'Back', exact: true }).tap()
+    await row('f4').waitFor()
+    await page.waitForTimeout(700)
+    check(asked.near + asked.masters === before || asked.near + asked.masters === before + 1, 'and going back uses what was already looked up')
+    check(!problems.length, 'no errors ' + problems.join(' | '))
+  } catch (e) {
+    await shot('failed')
+    console.error('people', String(e), problems, asked, '\nOn screen:\n' + (await page.locator('main').innerText().catch(() => '')).replace(/\n([a-h]|\d)(?=\n)/g, '').slice(0, 1200))
+    process.exitCode = 1
+  }
+  await context.close()
+}
+
+if (process.env.ONLY !== 'people') await Promise.all([keeps(), run('phone', { ...devices['iPhone 13'] }), run('wide', { viewport: { width: 1200, height: 860 } })])
+await people()
 await browser.close()
 await server.close()

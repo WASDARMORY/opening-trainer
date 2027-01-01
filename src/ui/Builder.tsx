@@ -8,6 +8,7 @@ import { store, useStore } from '../services/store'
 import { Board } from './Board'
 import { lineArrows, LiveLines, MoveCheck, useLive } from './LiveEngine'
 import { focus, OddsTable, OpeningName, plural, Switch } from './parts'
+import { MoveChoices } from './Popular'
 import { LineMoves, useFlip, useWalk, WalkBar } from './Walk'
 
 export const side = (c: Color) => (c === 'w' ? 'White' : 'Black')
@@ -63,7 +64,7 @@ export function Builder({ plan: { color, opening, lead, sans: saved, atEnd, whol
 
   const wantPublic = !yours && !over && publicGames
   useEffect(() => {
-    if (wantPublic) void store.getPublic(key).then(() => redraw((n) => n + 1)).catch(() => {})
+    if (wantPublic) void store.getPublic(key, false, { soon: true }).then(() => redraw((n) => n + 1)).catch(() => {})
   }, [key, wantPublic])
 
   // Your latest move is rated, so you know before you set it. It stays your choice.
@@ -80,9 +81,7 @@ export function Builder({ plan: { color, opening, lead, sans: saved, atEnd, whol
     scrollTo({ top: 0 })
   }
 
-  const games = [...(s.model(color).nodes.get(key)?.moves.values() ?? [])].sort((a, b) => b.games - a.games)
   const odds = yours || over ? [] : replyOdds(s.model(color), key, s.publicLookup, s.settings.drill)
-  const choices = [...new Map([...set, ...games.slice(0, 4)].map((m) => [m.uci, m.san]))]
 
   return (
     <div className="split">
@@ -132,20 +131,7 @@ export function Builder({ plan: { color, opening, lead, sans: saved, atEnd, whol
             {odds.length > 0 ? <OddsTable odds={odds} onPick={add} /> : <p className="muted">Play any reply for your opponent.</p>}
           </>
         )}
-        {playing && yours && (choices.length ? (
-          <ul className="plain choices">
-            {choices.map(([move, san]) => {
-              const count = games.find((m) => m.uci === move)?.games
-              return (
-                <li key={move}>
-                  <button className="link" onClick={() => add(move)}>{san}</button>
-                  {count && <span className="muted small">{plural(count, 'game')}</span>}
-                  {set.some((m) => m.uci === move) && <span className="tag known">Your line</span>}
-                </li>
-              )
-            })}
-          </ul>
-        ) : <p className="muted">Play the move you want to learn.</p>)}
+        {playing && yours && <MoveChoices position={key} color={color} live={live} check={liveEngine} onPick={add} />}
       </section>
     </div>
   )

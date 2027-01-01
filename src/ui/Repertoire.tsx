@@ -60,7 +60,7 @@ function Explore({ start, build }: { start: Spot; build: () => void }) {
   // Look up public games as you browse opponent positions.
   const wantPublic = !yours && s.settings.drill.publicGames
   useEffect(() => {
-    if (wantPublic) void store.getPublic(key).then(() => redraw((n) => n + 1)).catch(() => {})
+    if (wantPublic) void store.getPublic(key, false, { soon: true }).then(() => redraw((n) => n + 1)).catch(() => {})
   }, [key, wantPublic])
 
   const add = (uci: string, mine: boolean) => {

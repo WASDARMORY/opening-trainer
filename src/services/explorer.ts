@@ -1,13 +1,23 @@
 import { fenOf, play } from '../core/position'
 import type { PublicMove, TimeClass } from '../core/types'
 
-/** Lichess's opening explorer. Games by rating need a token; master games don't. */
-const API = 'https://explorer.lichess.ovh'
+/** Lichess's opening explorer. Games by rating need a token; master games don't, though its documentation lists one. */
+const API = 'https://explorer.lichess.org'
 const BUCKETS = [0, 1000, 1200, 1400, 1600, 1800, 2000, 2200, 2500]
 /** Lichess ratings usually run a couple of hundred points above Chess.com's. */
 const OFFSET = 200
 
-export class ExplorerError extends Error {}
+export class ExplorerError extends Error {
+  constructor(message: string, readonly status = 0) {
+    super(message)
+  }
+}
+
+/** The ratings that groups of players cover, as Lichess counts them. */
+export function bandOf(buckets: number[]): string {
+  const end = BUCKETS[BUCKETS.indexOf(buckets.at(-1)!) + 1]
+  return end ? `${buckets[0]}–${end}` : `${buckets[0]} and up`
+}
 
 export function bucketsFor(chesscomRating: number): number[] {
   const rating = (chesscomRating || 1200) + OFFSET
@@ -30,7 +40,7 @@ interface ApiMove {
 export function readMoves(key: string, moves: ApiMove[]): PublicMove[] {
   return moves.flatMap((m) => {
     const played = play(key, m.san)
-    return played ? [{ uci: played.uci, san: played.san, games: m.white + m.draws + m.black }] : []
+    return played ? [{ uci: played.uci, san: played.san, games: m.white + m.draws + m.black, white: m.white, black: m.black }] : []
   })
 }
 
@@ -57,10 +67,10 @@ export async function fetchPublic(
     throw new ExplorerError("Couldn't reach Lichess, so public games are unavailable for now.")
   }
   if (res.status === 401 || res.status === 403)
-    throw new ExplorerError('Lichess rejected the token. Check it in Settings.')
+    throw new ExplorerError('Lichess rejected the token. Check it in Settings.', res.status)
   if (res.status === 429)
-    throw new ExplorerError('Lichess asked us to slow down. Public games will be back in a minute.')
-  if (!res.ok) throw new ExplorerError(`Lichess answered with an error (${res.status}).`)
+    throw new ExplorerError('Lichess asked us to slow down. Public games will be back in a minute.', 429)
+  if (!res.ok) throw new ExplorerError(`Lichess answered with an error (${res.status}).`, res.status)
   const data = (await res.json()) as { moves?: ApiMove[] }
   return readMoves(key, data.moves ?? [])
 }

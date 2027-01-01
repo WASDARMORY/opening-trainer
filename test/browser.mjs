@@ -59,7 +59,7 @@ try {
     if (url.endsWith('/archives')) return r.fulfill({ headers, json: { archives: [`https://api.chess.com/pub/player/tester/games/${month}`] } })
     return r.fulfill({ headers, json: { games } })
   })
-  await page.route('https://explorer.lichess.ovh/**', (r) => {
+  await page.route('https://explorer.lichess.org/**', (r) => {
     if (r.request().method() === 'OPTIONS') return r.fulfill({ status: 204, headers })
     if (new URL(r.request().url()).pathname === '/masters') return asked.masters++, r.fulfill({ headers, json: { moves: [] } })
     if (r.request().headers().authorization !== 'Bearer secret') return r.fulfill({ status: 401, headers })
@@ -852,7 +852,7 @@ try {
     silent.setDefaultTimeout(12_000)
     await silent.route('https://api.chess.com/**', (r) =>
       r.fulfill({ headers, json: r.request().url().endsWith('/archives') ? { archives: [`https://api.chess.com/pub/player/tester/games/${month}`] } : { games } }))
-    await silent.route('https://explorer.lichess.ovh/**', (r) => r.abort())
+    await silent.route('https://explorer.lichess.org/**', (r) => r.abort())
     await silent.route('**/engine/*.js', (r) =>
       r.fulfill({ contentType: 'text/javascript', body: "onmessage = (e) => String(e.data).startsWith('go') && postMessage('bestmove (none)')" }))
     await silent.goto(page.url())
