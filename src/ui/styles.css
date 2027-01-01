@@ -211,6 +211,9 @@ th:last-child, td:last-child { padding-right: 0; }
 .suggested .icon-button { border: 0; background: none; color: var(--muted); }
 .choices .built { flex: 1; padding-block: 10px; line-height: 1.45; text-decoration: none; }
 .choices .built + .icon-button { border: 0; background: none; color: var(--muted); margin-right: -10px; }
+.setup { display: flex; align-items: center; justify-content: space-between; gap: 14px; }
+.setup > div { min-width: 0; }
+.setup > button { flex: none; min-width: 104px; justify-content: center; text-align: center; }
 .openings-list li + li { border-top: 1px solid var(--line); }
 .openings-list button { display: grid; width: 100%; min-height: 52px; gap: 2px; padding: 8px 0; border: 0; background: none; text-align: left; justify-items: start; }
 .undo { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0; }

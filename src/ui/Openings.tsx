@@ -30,6 +30,7 @@ export function OpeningPicker({ color = 'both', titled }: { color?: Color | 'bot
   })
   const hidden = lists.some((l) => l.shown.length < l.full.length)
 
+  if (!lists.some((l) => l.full.length)) return null
   return (
     <div className="openings">
       <div className="openings-head">

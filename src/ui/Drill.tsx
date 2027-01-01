@@ -4,6 +4,7 @@ import { store, useStore } from '../services/store'
 import type { Spot } from './App'
 import { useLayer } from './back'
 import { DrillPanel } from './DrillPanel'
+import { DrillSetup } from './DrillSetup'
 import { FixDrill, useNewGames } from './FixDrill'
 import { Icon, IconButton } from './Icon'
 import { LineDrill } from './LineDrill'
@@ -14,40 +15,61 @@ import { Sheet } from './Sheet'
 
 export type Mode = 'fix' | 'review' | 'line'
 
+/** A drill under way. "Last games" has a start of its own, so it is not one of these. */
+type Running = { review: true; ahead: boolean } | { line: true; built: Spot | null }
+
 export function Drill({ start, importGames }: { start: Mode; importGames: () => void }) {
   const s = useStore()
   const [mode, setMode] = useState<Mode>(start)
+  const [running, setRunning] = useState<Running | null>(null)
   const [from, setFrom] = useState<Spot | null>(null)
   const [options, setOptions] = useState(false)
   const fresh = useNewGames().positions.length
-  const layer = useLayer(() => setFrom(null))
+  const runLayer = useLayer(() => setRunning(null))
+  const fromLayer = useLayer(() => setFrom(null))
 
-  if (!s.games.size)
+  if (!s.games.size && !s.lines.length)
     return <NothingYet importGames={importGames} />
 
+  const run = (next: Running) => {
+    runLayer.enter()
+    setRunning(next)
+    scrollTo({ top: 0 })
+  }
   const playOn = (spot: Spot) => {
-    layer.enter()
+    fromLayer.enter()
     setFrom(spot)
     scrollTo({ top: 0 })
   }
-  const back = layer.leave
-  const panel = from ? 'line' : mode
+  const back = fromLayer.leave
+  const panel = from || (running && 'line' in running) ? 'line' : 'review'
   return (
     <>
       <div className="bar-row">
         {from ? (
           <button className="crumb" onClick={back}><Icon name="back" /> {mode === 'fix' ? 'Last games' : 'Review'}</button>
+        ) : running ? (
+          <button className="crumb" onClick={runLayer.leave}><Icon name="back" /> Drills</button>
         ) : (
           <Choice label="Drill mode" value={mode} set={setMode}
             options={[['fix', fresh ? `Last games (${fresh})` : 'Last games'], ['review', 'Review'], ['line', 'Play the line']]} />
         )}
-        {panel !== 'fix' && <IconButton icon="options" label="Drill options" className={s.settings.drill.openings.length ? 'filtered' : ''} onClick={() => setOptions(true)} />}
+        {(from || running) && <IconButton icon="options" label="Drill options" className={s.settings.drill.openings.length ? 'filtered' : ''} onClick={() => setOptions(true)} />}
       </div>
+      {!running && mode !== 'fix' && (
+        <DrillSetup mode={mode} importGames={importGames} practice={(built) => run({ line: true, built })}
+          start={(ahead = false) => run(mode === 'line' ? { line: true, built: null } : { review: true, ahead })} />
+      )}
       {/* The drill you left to play on waits where it was. */}
-      {mode === 'fix' && <FixDrill importGames={importGames} playOn={playOn} away={!!from} review={() => setMode('review')} />}
-      {mode === 'review' && <ReviewDrill importGames={importGames} playOn={playOn} away={!!from} playLine={() => setMode('line')} />}
-      {panel === 'line' && <LineDrill key={from ? from.color + from.sans.join() : 'start'} from={from} back={back} />}
-      {options && panel !== 'fix' && (
+      {!running && mode === 'fix' && (
+        <FixDrill importGames={importGames} playOn={playOn} away={!!from} review={() => { setMode('review'); run({ review: true, ahead: false }) }} />
+      )}
+      {running && 'review' in running && (
+        <ReviewDrill importGames={importGames} playOn={playOn} away={!!from} startAhead={running.ahead} playLine={() => { setMode('line'); runLayer.leave() }} />
+      )}
+      {running && 'line' in running && <LineDrill from={running.built} back={runLayer.leave} built={!!running.built} />}
+      {from && <LineDrill key={from.color + from.sans.join()} from={from} back={back} />}
+      {options && (
         <Sheet title="Drill options" close={() => setOptions(false)}><DrillPanel mode={panel} /></Sheet>
       )}
     </>
@@ -55,13 +77,13 @@ export function Drill({ start, importGames }: { start: Mode; importGames: () => 
 }
 
 /** Positions from all your games, picked at random by weight. */
-function ReviewDrill({ importGames, playOn, away, playLine }: { importGames: () => void; playOn: (spot: Spot) => void; away: boolean; playLine: () => void }) {
+function ReviewDrill({ importGames, playOn, away, startAhead, playLine }: { importGames: () => void; playOn: (spot: Spot) => void; away: boolean; startAhead: boolean; playLine: () => void }) {
   const s = useStore()
   const d = s.settings.drill
   const scoped = s.items().filter((i) => inScope(i, d))
   const due = todaysItems(scoped, d.newPerDay, Date.now())
   /** Carrying on past what is due, for this visit only. */
-  const [ahead, setAhead] = useState(false)
+  const [ahead, setAhead] = useState(startAhead)
   const pool = d.dueOnly && !ahead ? due : scoped
   const [current, setCurrent] = useState<{ item: Item; round: number } | null>(null)
   const [busy, setBusy] = useState(false)

@@ -143,6 +143,20 @@ async function run(name, setup) {
     await button('My lines').click()
     check((await group.locator('li').count()) === 2, 'lines are still there after a reload')
 
+    // From the drill page too, where nothing runs until you choose
+    await page.getByRole('navigation').getByRole('button', { name: 'Drill' }).click()
+    await button('Play the line').click()
+    check((await page.locator('.squares').count()) === 0 && (await button('Start').isVisible()), 'the drill page offers a choice first')
+    await shot('setup')
+    await button(/^Vienna Game/).click()
+    await has(a[3])
+    await button('Drills').click()
+    await button('Start').waitFor()
+    check(true, 'and can start your own lines')
+    await page.getByRole('navigation').getByRole('button', { name: 'Repertoire' }).click()
+    await button('My lines').click()
+    await group.waitFor()
+
     // Removing
     const before = (await entries()).join()
     await group.getByRole('button', { name: /^Remove 2\.\.\. Nf6/ }).click()

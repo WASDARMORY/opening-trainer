@@ -49,6 +49,8 @@ little data.
 
 **Drills.**
 
+The drill page opens on what to run and its options. Nothing starts until you press **Start**.
+
 - *Last games* goes through the mistakes in your newest games, once each. Any you miss come
   round again until you get them right.
 - *Review* shows one mistake at a time on a spaced schedule: whatever has come round again, plus
@@ -58,7 +60,7 @@ little data.
   off. When a line ends, the moves you missed are listed, each with a way to try it again.
   **Play on** starts a line from the position you just solved.
 
-The options button above the board sets the color, opening and length. **More options** there switches the opponent source (your games, public games or both)
+The options, also behind the button above the board, set the color, openings and length. **More options** there switches the opponent source (your games, public games or both)
 and what gets priority: how often you face it, how costly your mistake is, how poorly you
 know it. Each mode keeps its own priorities. The eval bar can be hidden there too. After a
 mistake, it shows the position your move would have led to.
