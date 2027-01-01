@@ -1,6 +1,6 @@
 import { Chess, type Square } from 'chess.js'
 import { fenOf, play, START, turnOf } from './position'
-import type { BuiltLine, Color } from './types'
+import type { BuiltLine, Color, Game } from './types'
 
 /** A built line can be saved from this move on, is usually long enough at the next, and has to end at the last. */
 export const MIN_MOVES = 6
@@ -92,6 +92,15 @@ export function groupLines(lines: BuiltLine[]): LineGroup[] {
   return [...groups.values()]
 }
 
+/** The openings you have lines in, those you reach most in your games first. */
+export function mostPlayed(groups: LineGroup[], games: Pick<Game, 'color' | 'keys'>[]): LineGroup[] {
+  const times = new Map(groups.map((g) => {
+    const key = g.lead.reduce((key, san) => play(key, san)?.key ?? key, START)
+    return [g, games.filter((x) => x.color === g.color && x.keys.includes(key)).length]
+  }))
+  return [...groups].sort((a, b) => times.get(b)! - times.get(a)!)
+}
+
 /** Spells names the same however they are typed, so "karo cann" finds the Caro-Kann. */
 const plain = (text: string) =>
   text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/['’.]/g, '').replace(/k/g, 'c').replace(/ph/g, 'f').replace(/[^a-z0-9]+/g, ' ').trim()
@@ -104,10 +113,4 @@ export function findOpenings(names: string[], query: string): string[] {
   return names
     .filter((name) => words.every((w) => ` ${plain(name)}`.includes(` ${w}`)))
     .sort((a, b) => rank(a) - rank(b) || a.length - b.length)
-}
-
-/** Well-known openings to offer first, by the color that chooses them. */
-export const POPULAR: Record<Color, string[]> = {
-  w: ['Italian Game', 'Ruy Lopez', 'Vienna Game', 'Scotch Game', "King's Gambit", "Queen's Gambit", 'London System', 'English Opening'],
-  b: ['Sicilian Defense', 'Caro-Kann Defense', 'French Defense', 'Scandinavian Defense', "Queen's Gambit Declined", 'Slav Defense', "King's Indian Defense", 'Nimzo-Indian Defense'],
 }

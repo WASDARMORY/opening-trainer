@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
-import { findOpenings, fullLength, GOOD_MOVES, groupLines, POPULAR, type LineGroup } from '../core/lines'
+import { findOpenings, fullLength, GOOD_MOVES, groupLines, mostPlayed, type LineGroup } from '../core/lines'
 import type { Gap } from '../core/coverage'
 import { playedOpenings } from '../core/model'
 import { entryId, numbered, play, START, turnOf } from '../core/position'
@@ -11,7 +11,8 @@ import { Builder, side, type Plan } from './Builder'
 import { DrillHost } from './DrillHost'
 import { Icon, IconButton } from './Icon'
 import { LineDrill } from './LineDrill'
-import { LineTiles, spotOf } from './LineTiles'
+import { LineTiles, OpeningTile, spotOf } from './LineTiles'
+import { MiniBoard } from './MiniBoard'
 import { Choice, OpeningName, pct, plural } from './parts'
 import { Explore } from './Repertoire'
 
@@ -32,7 +33,7 @@ export function Lines() {
     scrollTo({ top: 0 })
   }
   const build = (plan: Plan) => show({ at: 'build', plan })
-  const groups = groupLines(s.lines)
+  const groups = mostPlayed(groupLines(s.lines), s.activeGames)
   const practice = (from: Spot[]) => show({ at: 'practice', from })
 
   const crumb = (label: string, leave: () => void, beside?: ReactNode) => (
@@ -53,7 +54,7 @@ export function Lines() {
           : screen.at === 'pick' ? (
             <section className="panel">
               <h2>Practice lines</h2>
-              <LineTiles groups={groups} practice={practice} mix />
+              <LineTiles groups={groups} practice={practice} />
             </section>
           )
           : <Builder plan={screen.plan} done={layer.leave} />}
@@ -138,9 +139,12 @@ function Group({ group: { color, opening, lead, lines }, build, practice, remove
 }) {
   return (
     <section className="panel" aria-label={`${opening} as ${side(color)}`}>
-      <div>
-        <OpeningName name={opening} />
-        <p className="muted small">{[`As ${side(color)}`, numbered(lead, 0)].filter(Boolean).join(' · ')}</p>
+      <div className="opening-head">
+        <MiniBoard sans={lead} color={color} />
+        <div>
+          <OpeningName name={opening} />
+          <p className="muted small">{[`As ${side(color)}`, numbered(lead, 0)].filter(Boolean).join(' · ')}</p>
+        </div>
       </div>
       <ul className="plain choices">
         {lines.map((l) => {
@@ -173,19 +177,22 @@ function ChooseOpening({ pick }: { pick: (plan: Plan) => void }) {
   const [find, setFind] = useState('')
   /** Opening name to the moves that reach it. Large, so only loaded here. */
   const [starts, setStarts] = useState<Record<string, string> | null>(null)
+  /** Main openings, those masters play most first. */
+  const [ranks, setRanks] = useState<string[]>([])
   useEffect(() => {
-    void import('../data/starts.json').then((m) => setStarts(m.default)).catch(() => {})
+    void Promise.all([import('../data/starts.json'), import('../data/ranks.json')]).then(([all, order]) => {
+      setRanks(order.default)
+      setStarts(all.default)
+    }).catch(() => {})
   }, [])
 
   const names = useMemo(() => Object.keys(starts ?? {}), [starts])
   const found = useMemo(() => findOpenings(names, find), [names, find])
-  const yours = playedOpenings(s.activeGames, color).map((o) => o.family).filter((o) => starts?.[o]).slice(0, 6)
-  const popular = POPULAR[color].filter((o) => !yours.includes(o))
+  const played = new Map(playedOpenings(s.activeGames, color).filter((o) => starts?.[o.family]).map((o) => [o.family, o.games]))
   // Variations are too many to list, so those take a search.
-  const rest = names.filter((o) => !o.includes(':') && !yours.includes(o) && !popular.includes(o)).sort((a, b) => a.localeCompare(b))
   const lists: [string, string[]][] = find.trim()
     ? [['', found.slice(0, FOUND)]]
-    : [['You play', yours], [yours.length ? 'Also popular' : 'Popular', popular], ['All other openings', rest]]
+    : [['Your most played', [...played.keys()]], [played.size ? 'Others, most played first' : 'Most played first', ranks.filter((o) => !played.has(o))]]
 
   return (
     <section className="panel">
@@ -199,16 +206,13 @@ function ChooseOpening({ pick }: { pick: (plan: Plan) => void }) {
       {starts && lists.map(([title, list]) => list.length > 0 && (
         <div key={title}>
           {title && <h3 className="muted small">{title}</h3>}
-          <ul className="plain openings-list">
-            {list.map((name) => (
-              <li key={name}>
-                <button onClick={() => pick({ color, opening: name, lead: starts[name].split(' ') })}>
-                  <strong>{name}</strong>
-                  <span className="muted small">{numbered(starts[name].split(' '), 0)}</span>
-                </button>
-              </li>
-            ))}
-          </ul>
+          <div className="opening-tiles">
+            {list.map((name) => {
+              const sans = starts[name].split(' ')
+              const games = played.get(name)
+              return <OpeningTile key={name} name={name} sans={sans} color={color} note={games ? plural(games, 'game') : undefined} pick={() => pick({ color, opening: name, lead: sans })} />
+            })}
+          </div>
         </div>
       ))}
       {starts && find.trim() && !found.length && <p className="muted">No opening by that name.</p>}

@@ -8,6 +8,7 @@ import { Games } from './Games'
 import { Home } from './Home'
 import { Icon, IconButton } from './Icon'
 import { Lines } from './Lines'
+import { PieceShapes } from './MiniBoard'
 import { Mistakes } from './Mistakes'
 import { Progress } from './Progress'
 import { Explore } from './Repertoire'
@@ -134,6 +135,7 @@ export function App() {
           <button className="primary" onClick={() => location.reload()}>Update</button>
         </div>
       )}
+      <PieceShapes />
       <main className="page">
         {tab === 'Home' && <Home go={go} drill={(m) => go('Drill', { mode: m })} />}
         {tab === 'Drill' && <Drill start={mode} importGames={() => go('Home')} />}
