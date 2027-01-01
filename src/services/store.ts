@@ -35,6 +35,12 @@ function engineCount() {
   return Math.max(1, Math.min(most, (navigator.hardwareConcurrency || 2) - 1))
 }
 
+export interface Backup {
+  settings: Settings
+  games: Game[]
+  entries: Entry[]
+}
+
 class Store {
   ready = false
   settings: Settings = DEFAULT_SETTINGS
@@ -221,19 +227,22 @@ class Store {
     })
   }
 
-  async importPgn(text: string): Promise<{ found: number; added: number }> {
+  /** The name is kept only if the file really has games by that player. */
+  async importPgn(text: string, player: string): Promise<{ found: number; added: number }> {
     const parts = splitPgn(text)
     const games: Game[] = []
     let added = 0
     await this.work(async () => {
       for (let i = 0; i < parts.length; i++) {
-        const g = gameFromPgn(parts[i], this.settings.username)
+        const g = gameFromPgn(parts[i], player.trim())
         if (g) games.push(g)
         if (i % 25 === 0) {
           this.report('Reading games', i, parts.length)
           await new Promise((r) => setTimeout(r))
         }
       }
+      if (!games.length) return
+      if (player.trim().toLowerCase() !== this.settings.username.toLowerCase()) await this.saveSettings({ username: player.trim() })
       added = await this.addGames(games)
       await this.analyzeAll()
     })
@@ -585,15 +594,21 @@ class Store {
     })
   }
 
-  async restore(text: string) {
-    let data: { app?: string; settings: Settings; games: Game[]; entries: Entry[] }
+  /** Reads a backup without changing anything. */
+  openBackup(text: string): Backup {
+    let data: Backup & { app?: string }
     try {
       data = JSON.parse(text)
     } catch {
       throw new Error("That file isn't a backup from this app.")
     }
-    if (data.app !== 'opening-trainer' || !Array.isArray(data.games) || !Array.isArray(data.entries))
+    if (data?.app !== 'opening-trainer' || !Array.isArray(data.games) || !Array.isArray(data.entries))
       throw new Error("That file isn't a backup from this app.")
+    return data
+  }
+
+  /** Puts a backup in place of everything here. */
+  async restore(data: Backup) {
     const d = await db()
     const tx = d.transaction(['games', 'entries'], 'readwrite')
     void tx.objectStore('games').clear()

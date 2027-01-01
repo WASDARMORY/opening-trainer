@@ -20,8 +20,7 @@ export function ImportForm({ onStart }: { onStart?: () => void }) {
   const upload = async (file?: File) => {
     if (!file) return
     setResult('')
-    await s.saveSettings({ username: name.trim() })
-    const r = await s.importPgn(await file.text())
+    const r = await s.importPgn(await file.text(), name)
     setResult(
       r.found
         ? `Added ${plural(r.added, 'new game')} (${r.found} usable in the file).`

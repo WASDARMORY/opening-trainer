@@ -404,6 +404,15 @@ try {
   // PGN files
   await tab('Games')
   await page.getByRole('button', { name: 'Import options' }).click()
+  await page.getByLabel('Chess.com username').fill('testre')
+  await page.locator('input[type=file]').setInputFiles({
+    name: 'games.pgn', mimeType: 'text/plain', buffer: Buffer.from('[White "Tester"]\n[Black "x"]\n[Result "1-0"]\n\n1. d4 d5 1-0\n'),
+  })
+  await page.getByText('No finished standard games by').waitFor()
+  await tab('Home')
+  await tab('Games')
+  check(await page.getByText('tester', { exact: true }).isVisible(), 'a mistyped name with a game file is not kept')
+  await page.getByRole('button', { name: 'Import options' }).click()
   await page.locator('input[type=file]').setInputFiles({
     name: 'games.pgn', mimeType: 'text/plain',
     buffer: Buffer.from('[Event "Casual"]\n[White "Tester"]\n[Black "x"]\n[Result "1-0"]\n[TimeControl "600"]\n\n1. d4 d5 2. c4 e6 1-0\n\n[Event "b"]\n[White "a"]\n[Black "b"]\n[Result "1-0"]\n\n1. e4 e5 1-0\n'),
@@ -434,7 +443,22 @@ try {
   await page.getByRole('status').waitFor({ state: 'detached' })
   games.push({ ...api('1. e4 e5 2. Nf3 Nc6', 'w'), end_time: Math.floor(Date.now() / 1000) + 9_000_000 })
   await tab('Settings')
-  await page.locator('input[accept="application/json"]').setInputFiles(backup)
+  const restore = page.locator('input[accept="application/json"]')
+  await restore.setInputFiles({ ...backup, buffer: Buffer.from('null') })
+  await page.getByText("isn't a backup from this app").waitFor()
+  await restore.setInputFiles(backup)
+  await page.getByText('It replaces the 1 game').waitFor()
+  await page.waitForTimeout(200)
+  const [ask, edge] = [await page.getByRole('button', { name: 'Keep mine' }).boundingBox(), phone ? (await page.locator('.top').boundingBox()).y : page.viewportSize().height]
+  check(ask.y >= 0 && ask.y + ask.height <= edge, 'the question about replacing is in view')
+  await shot('restore')
+  await page.getByRole('button', { name: 'Keep mine' }).click()
+  await tab('Games')
+  check(await page.getByText('other', { exact: true }).isVisible(), 'a backup replaces nothing until you agree')
+  await tab('Settings')
+  await restore.setInputFiles(backup)
+  await page.getByRole('button', { name: 'Replace', exact: true }).click()
+  await page.getByText('Backup restored').waitFor()
   await tab('Games')
   await page.getByText('tester', { exact: true }).waitFor()
   await page.getByRole('heading', { name: `${games.length} games` }).waitFor()
@@ -443,6 +467,18 @@ try {
   const wide = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)
   check(wide <= 0, 'no sideways scrolling')
   // Installed app: opens offline, and Stockfish still answers
+  if (phone) {
+    for (const standalone of [false, true]) {
+      const ios = await browser.newContext({ ...setup, serviceWorkers: 'block' })
+      await ios.addInitScript((v) => Object.defineProperty(navigator, 'standalone', { value: v }), standalone)
+      const first = await ios.newPage()
+      await first.goto(page.url())
+      await first.getByRole('button', { name: 'Import games' }).waitFor()
+      check((await first.getByText('Add to Home Screen').count()) === (standalone ? 0 : 1), `the Home Screen note is ${standalone ? 'gone once installed' : 'shown in Safari'}`)
+      if (!standalone) await first.screenshot({ path: shots && `${shots}/phone-safari.png` })
+      await ios.close()
+    }
+  }
   const app = await browser.newContext(setup)
   const offline = await app.newPage()
   await offline.goto(server.resolvedUrls.local[0])

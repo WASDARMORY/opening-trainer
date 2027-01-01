@@ -1,8 +1,9 @@
 import { useState } from 'react'
-import type { TimeClass } from '../core/types'
-import { useStore } from '../services/store'
+import type { Entry, TimeClass } from '../core/types'
+import { useStore, type Backup } from '../services/store'
 import { checkForUpdate } from '../services/updates'
-import { More, Switch } from './parts'
+import { InstallHint } from './InstallHint'
+import { More, plural, Switch } from './parts'
 
 const CLASSES: TimeClass[] = ['bullet', 'blitz', 'rapid', 'daily']
 
@@ -22,6 +23,12 @@ function NumberField(p: { label: string; hint?: string; value: number; min: numb
   )
 }
 
+/** The question appears below the buttons, which may be at the bottom of the screen. */
+const reveal = (e: HTMLElement | null) => e?.scrollIntoView({ block: 'nearest' })
+
+const drillsIn = (entries: Entry[]) => entries.reduce((n, e) => n + e.history.filter((h) => h.from === 'drill').length, 0)
+const contents = (games: number, drills: number) => `${plural(games, 'game')} and ${plural(drills, 'drill')}`
+
 export function SettingsView() {
   const s = useStore()
   const c = s.settings
@@ -30,6 +37,8 @@ export function SettingsView() {
   const [saved, setSaved] = useState(false)
   const [version, setVersion] = useState('')
   const [sure, setSure] = useState(false)
+  /** A backup waiting for your yes. */
+  const [backup, setBackup] = useState<Backup | null>(null)
 
   const download = async () => {
     const url = URL.createObjectURL(new Blob([await s.backup()], { type: 'application/json' }))
@@ -39,10 +48,23 @@ export function SettingsView() {
     a.click()
     setTimeout(() => URL.revokeObjectURL(url), 1000)
   }
-  const restore = async (file?: File) => {
+  const choose = async (file?: File) => {
     if (!file) return
+    setMessage('')
+    setBackup(null)
     try {
-      await s.restore(await file.text())
+      const found = s.openBackup(await file.text())
+      // Nothing to lose yet, so no need to ask.
+      if (s.games.size) setBackup(found)
+      else await restore(found)
+    } catch (e) {
+      setMessage((e as Error).message)
+    }
+  }
+  const restore = async (from: Backup) => {
+    setBackup(null)
+    try {
+      await s.restore(from)
       setMessage('Backup restored.')
       // Catch up on anything played since.
       if (s.lastSync) void s.sync()
@@ -113,7 +135,7 @@ export function SettingsView() {
           <label className={`button ${s.working ? 'off' : ''}`}>
             Restore backup
             <input type="file" accept="application/json" disabled={s.working}
-              onChange={(e) => { void restore(e.target.files?.[0]); e.target.value = '' }} />
+              onChange={(e) => { void choose(e.target.files?.[0]); e.target.value = '' }} />
           </label>
           {sure ? (
             <>
@@ -124,7 +146,17 @@ export function SettingsView() {
             <button onClick={() => setSure(true)}>Delete all data</button>
           )}
         </div>
+        {backup && (
+          <div className="notice asks" ref={reveal}>
+            <span>
+              This backup has {contents(backup.games.length, drillsIn(backup.entries))}. It replaces the {contents(s.games.size, drillsIn([...s.entries.values()]))} here now.
+            </span>
+            <button onClick={() => void restore(backup)}>Replace</button>
+            <button onClick={() => setBackup(null)}>Keep mine</button>
+          </div>
+        )}
         {message && <p className="notice">{message}</p>}
+        <InstallHint />
       </section>
 
       <section className="panel">

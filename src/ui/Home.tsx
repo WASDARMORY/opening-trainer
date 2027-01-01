@@ -5,6 +5,7 @@ import type { Mode } from './Drill'
 import { useNewGames } from './FixDrill'
 import { Icon, IconButton, type IconName } from './Icon'
 import { ImportForm } from './ImportForm'
+import { InstallHint } from './InstallHint'
 import { plural } from './parts'
 
 /** The first screen: what's waiting in each drill, and the way to everything else. */
@@ -49,6 +50,7 @@ export function Home({ go, drill }: { go: (tab: Tab) => void; drill: (mode: Mode
         <>
           <p>Finds the opening mistakes in your own games, then drills you until they stop.</p>
           <ImportForm />
+          <InstallHint />
         </>
       )}
       {s.games.size > 0 && <div className="menu grid">

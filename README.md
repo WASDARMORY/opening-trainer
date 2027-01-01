@@ -80,7 +80,8 @@ opponent moves come only from your games. Master games need no token.
 
 ## Your data
 
-Games, repertoire and token stay in your browser's storage. Use **Settings > Download backup**
+Games, repertoire and token stay in your browser's storage. On an iPhone, add the site to the
+Home Screen and use it from there: Safari can clear a site's storage after a week without a visit. Use **Settings > Download backup**
 to move to another device; the token is left out of the file.
 
 ## Updates
