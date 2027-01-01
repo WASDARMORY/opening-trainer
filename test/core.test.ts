@@ -193,7 +193,7 @@ describe('Lichess data', () => {
     expect(bucketsFor(3000)).toEqual([2500])
     const key = after('e4', 'e5', 'Nf3', 'Nc6', 'Bc4', 'Bc5')
     expect(readPublic(key, [{ san: 'O-O', white: 1, draws: 1, black: 1 }])).toEqual([
-      { uci: 'e1g1', san: 'O-O', games: 3 },
+      { uci: 'e1g1', san: 'O-O', games: 3, white: 1, black: 1 },
     ])
   })
 })

@@ -18,7 +18,7 @@ import {
 import { fetchGames } from './chesscom'
 import { db } from './db'
 import { EnginePool, workerTransport } from './engine'
-import { bucketsFor, ExplorerError, fetchPublic } from './explorer'
+import { bandOf, bucketsFor, ExplorerError, fetchPublic } from './explorer'
 
 export interface Progress {
   label: string
@@ -68,6 +68,8 @@ class Store {
   progress: Progress | null = null
   error = ''
   publicNotice = ''
+  /** Lichess wouldn't show master games without a token. */
+  mastersLocked = false
   lastSync = 0
 
   private months: string[] = []
@@ -152,6 +154,7 @@ class Store {
     if (patch.lichessToken !== undefined) {
       this.publicPausedUntil = 0
       this.publicNotice = ''
+      this.mastersLocked = false
     }
     this.changed()
     const d = await db()
@@ -471,7 +474,7 @@ class Store {
     const key = path.at(-1)!
     const { drill, threshold } = this.settings
     if (drill.publicGames)
-      await Promise.race([this.getPublic(key).catch(() => {}), new Promise((r) => setTimeout(r, LOOKUP_WAIT))])
+      await Promise.race([this.getPublic(key, false, { soon: true }).catch(() => {}), new Promise((r) => setTimeout(r, LOOKUP_WAIT))])
     const model = this.model(color)
     const items = this.items().filter((i) => i.entry.color === color)
     const all = lineOdds(replyOdds(model, key, this.publicLookup, drill), items, model, drill, threshold)
@@ -728,6 +731,11 @@ class Store {
     })
   }
 
+  /** The Lichess ratings that count as near yours. */
+  get publicBand(): string {
+    return bandOf(this.ratings)
+  }
+
   private publicId(key: string, masters: boolean) {
     const kind = masters ? 'masters' : `${this.ratings}/${this.settings.timeClasses}`
     return `${kind}|${key}`
@@ -735,15 +743,31 @@ class Store {
 
   publicLookup: PublicLookup = (key) => this.publicCache.get(this.publicId(key, false))
 
-  /** Public move counts, from the cache or Lichess. Undefined when unavailable. */
-  async getPublic(key: string, masters = false): Promise<PublicMove[] | undefined> {
+  mastersLookup: PublicLookup = (key) => this.publicCache.get(this.publicId(key, true))
+
+  /** Lets you ask again after a failure, unless Lichess said to wait. */
+  retryPublic() {
+    if (this.publicSlow) return
+    this.publicPausedUntil = 0
+    this.publicNotice = ''
+    this.changed(false)
+  }
+  private publicSlow = false
+
+  /**
+   * Public move counts, from the cache or Lichess. Undefined when unavailable. Ask for results
+   * to replace counts kept without them, and soon to go ahead of what is waiting.
+   */
+  async getPublic(key: string, masters = false, { results = false, soon = false } = {}): Promise<PublicMove[] | undefined> {
     const id = this.publicId(key, masters)
+    const complete = (moves?: PublicMove[]) => !!moves && (!results || moves.every((m) => m.white !== undefined))
     const hit = this.publicCache.get(id)
-    if (hit) return hit
-    if ((!masters && !this.publicReady) || Date.now() < this.publicPausedUntil) return undefined
+    if (complete(hit)) return hit
+    const open = () => this.publicReady || (masters && !this.mastersLocked)
+    if (!open() || Date.now() < this.publicPausedUntil) return hit
     return this.queuePublic(async () => {
       const again = this.publicCache.get(id)
-      if (again || Date.now() < this.publicPausedUntil) return again
+      if (complete(again) || !open() || Date.now() < this.publicPausedUntil) return again
       try {
         const moves = await fetchPublic(
           key, this.settings.lichessToken.trim(),
@@ -755,20 +779,36 @@ class Store {
         return moves
       } catch (e) {
         if (!(e instanceof ExplorerError)) throw e
+        if (!this.publicReady && (e.status === 401 || e.status === 403)) {
+          this.mastersLocked = true
+          this.changed(false)
+          return again
+        }
+        this.publicSlow = e.status === 429
         this.publicPausedUntil = Date.now() + PUBLIC_PAUSE
         this.publicNotice = e.message
         this.changed()
-        return undefined
+        return again
       }
-    })
+    }, soon)
   }
 
   /** Lichess allows one request at a time. */
-  private publicChain: Promise<unknown> = Promise.resolve()
-  private queuePublic<T>(job: () => Promise<T>): Promise<T> {
-    const run = this.publicChain.then(job)
-    this.publicChain = run.catch(() => {})
-    return run
+  private publicQueue: (() => Promise<unknown>)[] = []
+  private publicBusy = false
+  private queuePublic<T>(job: () => Promise<T>, soon: boolean): Promise<T> {
+    return new Promise((resolve, reject) => {
+      const run = () => job().then(resolve, reject)
+      if (soon) this.publicQueue.unshift(run)
+      else this.publicQueue.push(run)
+      void this.nextPublic()
+    })
+  }
+  private async nextPublic() {
+    if (this.publicBusy) return
+    this.publicBusy = true
+    for (let job = this.publicQueue.shift(); job; job = this.publicQueue.shift()) await job()
+    this.publicBusy = false
   }
 
   /** Loads public odds for the opponent positions you are most likely to reach. */

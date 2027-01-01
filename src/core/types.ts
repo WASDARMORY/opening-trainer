@@ -119,6 +119,9 @@ export interface PublicMove {
   uci: string
   san: string
   games: number
+  /** Games each side won. Missing from moves looked up before these were kept. */
+  white?: number
+  black?: number
 }
 
 export interface Factors {
