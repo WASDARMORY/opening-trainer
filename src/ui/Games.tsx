@@ -60,7 +60,7 @@ export function Games({ see }: { see: (game: Game) => void }) {
                       {g.endTime > 0 && ` · ${new Date(g.endTime).toLocaleDateString([], { month: 'short', day: 'numeric' })}`}
                     </span>
                   </span>
-                  {!g.analysis ? <span className="muted small">Not checked</span> : m ? (
+                  {!g.analysis ? !s.working && <span className="muted small">Not checked</span> : m ? (
                     <button className="quiet slip" aria-label={`First mistake: ${numbered([m.san], m.ply)}`}
                       onClick={() => see(g)}>
                       {numbered([m.san], m.ply)}

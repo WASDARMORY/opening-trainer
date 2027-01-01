@@ -83,7 +83,7 @@ export function Progress() {
           </section>
 
           <section className="panel">
-            <h2>Your positions</h2>
+            <h2>Your mistakes</h2>
             <p className="counts">
               {STATUSES.map((status) => [status, items.filter((i) => i.status === status).length] as const)
                 .filter(([, n]) => n > 0)
@@ -144,14 +144,13 @@ function Columns({ list, by }: { list: Period[]; by: 'week' | 'month' }) {
         {list.map((p, i) => {
           const name = by === 'week' ? `Week of ${p.label}` : p.label
           return (
-            <div key={p.start} className={`col ${i < list.length / 2 ? 'left' : 'right'}`} tabIndex={0} role="img"
+            <div key={p.start} className="col" tabIndex={0} role="img"
               aria-label={`${name}: ${pct(p.mistakeRate)} of ${plural(p.games, 'game')}`}>
-              <i style={{ height: at(p.mistakeRate) }} />
-              {i === list.length - 1 && <b style={{ bottom: at(p.mistakeRate) }}>{pct(p.mistakeRate)}</b>}
-              <span className="tip">
-                <strong>{pct(p.mistakeRate)}</strong>
-                {name}, {plural(p.games, 'game')}
-              </span>
+              <div className="stem">
+                <i style={{ height: at(p.mistakeRate) }} />
+                {i === list.length - 1 && <b style={{ bottom: at(p.mistakeRate) }}>{pct(p.mistakeRate)}</b>}
+              </div>
+              <span className="tip">{name}: <strong>{pct(p.mistakeRate)}</strong> of {plural(p.games, 'game')}</span>
             </div>
           )
         })}

@@ -391,6 +391,9 @@ try {
   const col = page.locator('.col').last()
   await col.focus()
   check(await col.locator('.tip').isVisible(), 'chart shows details for a week')
+  const plot = await page.locator('.plot').boundingBox()
+  const [tip, about] = [await col.locator('.tip').boundingBox(), await page.getByText('Share of games with an opening mistake').boundingBox()]
+  check(tip.y >= about.y + about.height && tip.x >= plot.x && tip.x + tip.width <= plot.x + plot.width, 'the details cover no labels and stay inside the chart')
   await shot('progress')
   await page.getByText('Show as a table').click()
   check((await page.locator('details tbody tr').count()) === (await page.locator('.col').count()), 'chart has a matching table')
