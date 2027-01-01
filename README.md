@@ -41,6 +41,8 @@ sides from there. A line can be saved from move 6 on and run to move 12; 8 is us
 builder says whether you have castled and brought your pieces out. **Extend** makes a saved line longer. Your moves become the answers in drills; the opening's
 own moves are not set. Your opponent's moves are only followed when you **Practice** a line. Other drills
 ignore them when choosing a reply, so you also meet what your lines don't cover. Removing a line puts back what it replaced.
+**Gaps** lists the positions you reach most often with no move set, so you can see what to save next.
+**Games** says where each game left your lines, who left them, and whether leaving cost you anything.
 Stockfish shows its three best moves as you go and keeps looking deeper, and each of your moves is
 rated. **Take back** undoes your move and the reply to it. Turn **Stockfish** off there to work
 without hints.
@@ -61,14 +63,14 @@ The drill page opens on what to run and its options. Nothing starts until you pr
 
 - *Last games* goes through the mistakes in your newest games, once each. Any you miss come
   round again until you get them right.
-- *Review* shows one mistake at a time on a spaced schedule: whatever has come round again, plus
-  the 10 most important new ones each day. You can change that number in the options.
+- *Review* shows one mistake, or one move from your lines, at a time on a spaced schedule: whatever has come round again, plus
+  the 10 most important new mistakes and up to 10 new moves from your lines each day. You can change that number in the options.
 - *Play the line* plays an opening against you with realistic replies, for 8 moves unless you choose another length in the options. Once
   nobody's games reach the position, Stockfish picks from its best replies; you can turn that
   off. When a line ends, the moves you missed are listed, each with a way to try it again.
   The sign above the board says whether the drill is following moves you set. Yellow means you have
   set none there, or that Stockfish picked the move; blue means it comes from games. **Save from here**
-  opens the line builder at that point, and the drill waits until you are done.
+  opens the line builder at that point, where you can choose to set the moves before it too, and the drill waits until you are done.
   **Play on** starts a line from the position you just solved.
 
 The options, also behind the button above the board, set the color, openings and length. **More options** there switches the opponent source (your games, public games or both)

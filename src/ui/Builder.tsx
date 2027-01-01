@@ -20,6 +20,8 @@ export interface Plan {
   sans?: string[]
   /** Open at the end of those moves, ready to save, not at the start. */
   atEnd?: boolean
+  /** Offer to set your moves in the lead too, for one that came from a drill and not an opening. */
+  whole?: boolean
 }
 
 /** Whether your pieces are out yet, to help you see when a line is long enough. */
@@ -31,10 +33,11 @@ function Development({ position, color }: { position: string; color: Color }) {
 }
 
 /** Play both sides from an opening for as long as you like, within limits, then save it. */
-export function Builder({ plan: { color, opening, lead, sans: saved, atEnd }, done }: { plan: Plan; done: () => void }) {
+export function Builder({ plan: { color, opening, lead, sans: saved, atEnd, whole }, done }: { plan: Plan; done: () => void }) {
   const s = useStore()
   const { evalBar, liveEngine, publicGames } = s.settings.drill
   const [sans, setSans] = useState(saved ?? lead)
+  const [include, setInclude] = useState(false)
   const [, redraw] = useState(0)
   const start = lead.length
   const walk = useWalk('build', START, sans, start, atEnd ? sans.length : start)
@@ -47,7 +50,10 @@ export function Builder({ plan: { color, opening, lead, sans: saved, atEnd }, do
   const playing = at >= start && !over
   const following = liveEngine && playing
   const live = useLive(key, following)
-  const line = { color, opening, start, sans: walk.sans.slice(0, at) }
+  // Not where you have set another move on the way, as this one would take its place.
+  const before = ucis.slice(0, start).flatMap((uci, i) => (turnOf(keys[i]) === color ? [{ uci, set: s.chosen(color, keys[i]) }] : []))
+  const canInclude = !!whole && before.some((m) => !m.set.length) && before.every((m) => !m.set.length || m.set.includes(m.uci))
+  const line = { color, opening, start: include && canInclude ? 0 : start, sans: walk.sans.slice(0, at) }
   // A line ends with your own move, and is saved up to the position on the board.
   const ready = at > start && (over || (!yours && at >= fullLength(color, MIN_MOVES)))
   const have = ready && s.lines.some((l) => covers(l, line))
@@ -99,6 +105,7 @@ export function Builder({ plan: { color, opening, lead, sans: saved, atEnd }, do
             {!over && <span className="muted small">{long ? 'Or play on' : `Or play on. ${GOOD_MOVES} moves is a good length`}</span>}
           </div>
         ))}
+        {canInclude && !have && <Switch label="Set the moves before this too" on={include} set={setInclude} />}
         {ready && <Development position={key} color={color} />}
         {mine !== undefined && !have && (
           <MoveCheck position={keys[mine]} uci={ucis[mine]} san={walk.sans[mine]} check={liveEngine} takeBack={() => walk.go(mine)} />

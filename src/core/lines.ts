@@ -31,9 +31,9 @@ export function development(key: string, color: Color): Development {
 }
 
 type Path = Pick<BuiltLine, 'color' | 'start' | 'sans'>
-/** Whether a line has all the moves of another, and maybe more after them. */
+/** Whether a line sets all the moves another does, and maybe more. */
 export const covers = (long: Path, short: Path) =>
-  long.color === short.color && long.start === short.start && long.sans.length >= short.sans.length && short.sans.every((m, i) => m === long.sans[i])
+  long.color === short.color && long.start <= short.start && long.sans.length >= short.sans.length && short.sans.every((m, i) => m === long.sans[i])
 
 /** The same moves from the same opening are the same line. */
 export const lineId = (l: Pick<BuiltLine, 'color' | 'start' | 'sans'>) => `${l.color}|${l.start}|${l.sans.join(' ')}`

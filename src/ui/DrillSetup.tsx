@@ -18,17 +18,18 @@ export function DrillSetup({ mode, start, practice, importGames }: {
 }) {
   const s = useStore()
   const d = s.settings.drill
-  if (mode === 'review' && !s.items().length) return <NothingYet importGames={importGames} />
+  if (mode === 'review' && !s.reviewItems().length) return <NothingYet importGames={importGames} />
 
-  const scoped = s.items().filter((i) => inScope(i, d))
+  const scoped = s.reviewItems().filter((i) => inScope(i, d))
   const due = todaysItems(scoped, d.newPerDay, Date.now()).length
   const groups = mode === 'line' ? groupLines(s.lines) : []
   const title = mode === 'line' ? 'Play the line'
-    : !scoped.length ? 'No mistakes to review'
+    : !scoped.length ? 'Nothing to review'
     : !d.dueOnly ? plural(scoped.length, 'position')
     : due ? `${due} due today` : 'Done for today'
   const about = mode === 'line' ? `A whole opening against likely replies, to move ${d.lineMoves}.`
-    : scoped.length ? 'Find a better move where you went wrong.'
+    : scoped.length ? scoped.every((i) => i.saved) ? 'Find the moves you saved in your lines.'
+      : scoped.some((i) => i.saved) ? 'Find a better move where you went wrong, and the moves in your lines.' : 'Find a better move where you went wrong.'
     : d.openings.length ? 'None in the openings you picked.' : 'None with this color.'
 
   return (
@@ -48,7 +49,7 @@ export function DrillSetup({ mode, start, practice, importGames }: {
           <div className="menu">
             {groups.map((g) => (
               <button key={g.color + g.lead.join()} className="tile-button" onClick={() => practice({ color: g.color, sans: g.lead })}>
-                <span><strong>{g.opening}</strong><span className="muted small">As {g.color === 'w' ? 'White' : 'Black'} · {numbered(g.lead, 0)}</span></span>
+                <span><strong>{g.opening}</strong><span className="muted small">{[`As ${g.color === 'w' ? 'White' : 'Black'}`, numbered(g.lead, 0)].filter(Boolean).join(' · ')}</span></span>
                 <span className="muted small">{plural(g.lines.length, 'line')}</span>
                 <Icon name="forward" />
               </button>

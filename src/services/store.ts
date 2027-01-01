@@ -6,6 +6,7 @@ import {
   buildModel, lineOdds, listItems, pickedFor, pickWeighted, reachChances, replyOdds, towards, yourMoves,
   type Item, type Model, type Odds, type PublicLookup,
 } from '../core/model'
+import { findGaps, leftLine, savedItems, type Gap, type Left } from '../core/coverage'
 import { covers, lineId, setAt, setBy, type SetMove } from '../core/lines'
 import { gameFromPgn, splitPgn } from '../core/pgn'
 import { entryId, fenOf, play, toSan, turnOf } from '../core/position'
@@ -650,6 +651,41 @@ class Store {
         .flatMap((c) => listItems(this.model(c), this.lookup, this.reach(c)))
         .sort((a, b) => b.priority - a.priority),
     )
+  }
+
+  /**
+   * What Review asks: your mistakes, and your own moves from the lines you built. Kept apart
+   * from items, which steer the opponent's replies, as saved lines must not.
+   */
+  reviewItems(): Item[] {
+    return this.derive('review', () => {
+      const items = this.items()
+      const skip = new Set(items.map((i) => i.entry.id))
+      const saved = (['w', 'b'] as const)
+        .flatMap((c) => savedItems(this.model(c), this.lines, this.lookup, this.reach(c), skip, this.settings.threshold))
+      return [...items, ...saved].sort((a, b) => b.priority - a.priority)
+    })
+  }
+
+  /** Positions you often reach with no move set, for both colors. */
+  gaps(): Gap[] {
+    return this.derive('gaps', () =>
+      (['w', 'b'] as const)
+        .flatMap((c) => findGaps(this.model(c), this.lines, this.lookup, this.publicLookup, this.settings.drill))
+        .sort((a, b) => b.reach - a.reach),
+    )
+  }
+
+  /** Where a game left your lines, if it got to one. */
+  left(g: Game): Left | null {
+    const index = this.derive(`set-${g.color}`, () => {
+      const at = new Map<string, SetMove[]>()
+      for (const l of this.lines) if (l.color === g.color) for (const m of setBy(l)) at.set(m.key, [...(at.get(m.key) ?? []), m])
+      return at
+    })
+    if (!index.size) return null
+    const left = leftLine(g, (key) => index.get(key) ?? [], this.settings.openingMoves)
+    return left && { ...left, line: [...new Set(left.line)] }
   }
 
   isHabit(color: Color, key: string, uci: string): boolean {

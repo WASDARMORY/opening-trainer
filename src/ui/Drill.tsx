@@ -85,11 +85,11 @@ export function Drill({ start, importGames }: { start: Mode; importGames: () => 
   )
 }
 
-/** Positions from all your games, picked at random by weight. */
+/** Mistakes from all your games and moves from your lines, picked at random by weight. */
 function ReviewDrill({ importGames, playOn, away, startAhead, playLine }: { importGames: () => void; playOn: (spot: Spot) => void; away: boolean; startAhead: boolean; playLine: () => void }) {
   const s = useStore()
   const d = s.settings.drill
-  const scoped = s.items().filter((i) => inScope(i, d))
+  const scoped = s.reviewItems().filter((i) => inScope(i, d))
   const due = todaysItems(scoped, d.newPerDay, Date.now())
   /** Carrying on past what is due, for this visit only. */
   const [ahead, setAhead] = useState(startAhead)
@@ -117,7 +117,7 @@ function ReviewDrill({ importGames, playOn, away, startAhead, playLine }: { impo
     if (!answered && !fits && (current || pool.length)) next(pool)
   }, [answered, fits, current, pool, next])
 
-  if (!s.items().length) return <NothingYet importGames={importGames} />
+  if (!s.reviewItems().length) return <NothingYet importGames={importGames} />
   if (!current)
     return (
       <Empty title={scoped.length ? 'Done for today' : 'No positions match'} done={scoped.length > 0}>
@@ -132,7 +132,7 @@ function ReviewDrill({ importGames, playOn, away, startAhead, playLine }: { impo
           </>
         ) : (
           <>
-            <p>{d.openings.length ? 'No mistakes to review in the openings you picked.' : 'Change the color in the options, or import more games.'}</p>
+            <p>{d.openings.length ? 'Nothing to review in the openings you picked.' : 'Change the color in the options, or import more games.'}</p>
             {d.openings.length > 0 && (
               <div className="row">
                 <button className="primary" onClick={playLine}>Practice a line</button>

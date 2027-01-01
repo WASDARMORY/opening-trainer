@@ -25,6 +25,7 @@ export function DrillPanel({ mode }: { mode: Mode }) {
       {mode === 'review' && d.dueOnly && (
         <fieldset>
           <legend>New positions a day</legend>
+          {s.lines.length > 0 && <p className="muted small">As many again from your lines.</p>}
           <Choice label="New positions a day" value={String(d.newPerDay)} set={(v) => void s.saveDrill({ newPerDay: Number(v) })}
             options={[['5', '5'], ['10', '10'], ['20', '20'], ['1000', 'No limit']]} />
         </fieldset>

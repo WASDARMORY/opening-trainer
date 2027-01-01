@@ -91,7 +91,7 @@ export interface Odds {
 
 export type PublicLookup = (key: string) => PublicMove[] | undefined
 
-type Sources = Pick<DrillSettings, 'ownGames' | 'publicGames' | 'recent'>
+export type Sources = Pick<DrillSettings, 'ownGames' | 'publicGames' | 'recent'>
 
 /**
  * How likely each opponent reply is in one position. With both sources on, public
@@ -191,6 +191,8 @@ export interface Item {
   reach: number
   status: Status
   priority: number
+  /** For a move from a line you built, not a mistake: a way there, and the openings on the way. */
+  saved?: { lead: string[]; openings: string[] }
 }
 
 const ALL: Factors = { frequency: true, cost: true, weakness: true }
@@ -253,10 +255,10 @@ export function colorsIn(s: Picks): Color[] {
   return picked.length ? picked : colors
 }
 
-export const inScope = (i: Pick<Item, 'correction'> & { entry: Pick<Entry, 'color'> }, s: Picks) => {
+export const inScope = (i: Pick<Item, 'correction' | 'saved'> & { entry: Pick<Entry, 'color'> }, s: Picks) => {
   const picked = pickedFor(s, i.entry.color)
   return colorsIn(s).includes(i.entry.color) && (
-    !picked.length || i.correction.mistakes.some((m) => m.games.some((g) => openingsAlong(g.keys).some((o) => picked.includes(o))))
+    !picked.length || i.saved?.openings.some((o) => picked.includes(o)) || i.correction.mistakes.some((m) => m.games.some((g) => openingsAlong(g.keys).some((o) => picked.includes(o))))
   )
 }
 
@@ -348,11 +350,13 @@ export function scoreToday(items: Item[], now: number): { drilled: number; right
 
 /**
  * What to review today: everything that has come round again, plus the most important
- * few you have never drilled. Expects items most important first.
+ * few you have never drilled. Moves from your lines are counted apart, so that saving or
+ * practicing many lines never holds up your mistakes. Expects items most important first.
  */
 export function todaysItems(items: Item[], newPerDay: number, now: number): Item[] {
   const midnight = new Date(now).setHours(0, 0, 0, 0)
-  const started = items.filter(({ entry: { history: [first] } }) => first?.from === 'drill' && first.at >= midnight).length
-  let room = newPerDay - started
-  return items.filter((i) => i.entry.card.due <= now && (i.entry.history.length > 0 || room-- > 0))
+  const roomFor = (saved: boolean) =>
+    newPerDay - items.filter(({ saved: s, entry: { history: [first] } }) => !!s === saved && first?.from === 'drill' && first.at >= midnight).length
+  const room = { mistakes: roomFor(false), saved: roomFor(true) }
+  return items.filter((i) => i.entry.card.due <= now && (i.entry.history.length > 0 || room[i.saved ? 'saved' : 'mistakes']-- > 0))
 }

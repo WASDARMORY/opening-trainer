@@ -9,7 +9,7 @@ import type { Spot } from './App'
 import { Board } from './Board'
 import { answerSign, countSet, firstUnset, Origin, planFrom, useHost, type From, type Sign } from './DrillHost'
 import { listPicked } from './Openings'
-import { focus, More, OddsTable, OpeningName } from './parts'
+import { focus, More, OddsTable, OpeningName, plural } from './parts'
 import { MoreWhy, useWalk, useWhy, WalkBar, Why } from './Walk'
 
 interface Line {
@@ -175,7 +175,7 @@ export function LineDrill({ from, back, built }: { from: Spot | null; back: () =
     if (wrong) return answerSign(line.color, key, wrong.right, play(key, wrong.right)?.san ?? '', s.entry(line.color, key)?.uci === wrong.right ? s.entry(line.color, key)?.source : undefined)
     if (over && live) {
       const { set, all } = countSet(line.color, line.keys, line.ucis, base)
-      return set === all ? { from: 'line', title: 'Your line', detail: 'You set every move' } : { from: 'engine', title: 'Not all set by you', detail: `You set ${set} of ${all} moves` }
+      return set === all ? { from: 'line', title: 'Your line', detail: 'You set every move' } : { from: 'engine', title: 'Not all set by you', detail: `You set ${set} of ${plural(all, 'move')}` }
     }
     const at = Math.min(walk.at, ply)
     const last = line.sans[at - 1]
@@ -221,7 +221,7 @@ export function LineDrill({ from, back, built }: { from: Spot | null; back: () =
           <div>
             <OpeningName name={ply ? nameOpening(line.keys).opening : yours ? 'Play your first move' : `You are ${side}`} />
             <p className="muted small">
-              {[!ply && picked, note, reply && !reply.odds.length && !reply.set && 'Stockfish is replying', (score.right > 0 || score.wrong > 0) && tally].filter(Boolean).join(' · ')}
+              {[!ply && picked, note, (score.right > 0 || score.wrong > 0) && tally].filter(Boolean).join(' · ')}
             </p>
           </div>
         )}

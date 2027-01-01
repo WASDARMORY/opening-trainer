@@ -73,7 +73,7 @@ export function FixDrill({ importGames, playOn, away, review }: { importGames: (
     const { drill } = s.settings
     const all = run.positions.length
     const right = all - new Set(run.missed).size
-    const due = todaysItems(s.items().filter((i) => inScope(i, drill)), drill.newPerDay, Date.now()).length
+    const due = todaysItems(s.reviewItems().filter((i) => inScope(i, drill)), drill.newPerDay, Date.now()).length
     return (
       <Empty title={all === 1 ? 'Fixed' : `All ${all} fixed`} done>
         {right > 0 && <p><strong>{right} of {all} right first time.</strong></p>}

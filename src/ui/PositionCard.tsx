@@ -44,9 +44,9 @@ export function PositionCard({ item, game, top, steps, onDone, onNext, nextLabel
   const { entry, correction } = item
   const { key, color } = entry
   const { ply } = correction
-  const example = game ?? correction.mistakes[0].games[0]
+  const example = game ?? correction.mistakes[0]?.games[0]
   const { lineMoves } = s.settings.drill
-  const lead = example.sans.slice(0, ply)
+  const lead = item.saved?.lead ?? example.sans.slice(0, ply)
 
   const { why, moves } = useWhy(
     wrong && { color, key, ply, bad: wrong.uci, good: entry.uci, punish: wrong.punish },
@@ -75,7 +75,7 @@ export function PositionCard({ item, game, top, steps, onDone, onNext, nextLabel
     if (phase === 'wrong') return
     const fine = () => {
       setPhase('ask')
-      setNote(`${play(key, uci)?.san} is fine too, but not your usual move. Try again.`)
+      setNote(`${play(key, uci)?.san} is fine too, but not ${item.saved ? 'the move you saved' : 'your usual move'}. Try again.`)
     }
     if (isGood(entry, uci)) return fine()
     const known = correction.mistakes.find((m) => m.mistake.uci === uci)?.mistake
@@ -94,13 +94,20 @@ export function PositionCard({ item, game, top, steps, onDone, onNext, nextLabel
   }
 
   const show = () => {
+    // A move from your lines has no mistake to go with it.
+    if (item.saved) {
+      if (!missed) void s.gradeEntry(entry.id, false)
+      setMissed(true)
+      setNote('')
+      return setPhase('wrong')
+    }
     const { mistake } = correction.mistakes.find((m) => m.games.some((g) => g.id === example.id)) ?? correction.mistakes[0]
     setShown(true)
     fail(mistake.uci, mistake.loss, mistake.punish)
   }
 
   const arrows: Arrow[] =
-    phase === 'wrong' && wrong && home ? [{ uci: wrong.uci, tone: 'bad' }, { uci: entry.uci, tone: 'good' }] : []
+    phase === 'wrong' && home ? [...(wrong ? [{ uci: wrong.uci, tone: 'bad' } as const] : []), { uci: entry.uci, tone: 'good' }] : []
 
   // Until you have answered, this says only whether the answer is yours, not what it is.
   const sign: Sign = phase === 'wrong' || phase === 'done' ? answerSign(color, key, entry.uci, entry.san, entry.source)
@@ -116,10 +123,10 @@ export function PositionCard({ item, game, top, steps, onDone, onNext, nextLabel
       <div className="stage">
         {steps && <progress className="steps" value={steps.done} max={steps.total} aria-label={steps.label} />}
         <Board position={walk.keys[walk.at]} color={color} last={walk.ucis[walk.at - 1]} arrows={arrows}
-          evalAt={!s.settings.drill.evalBar ? null : arrows.length ? (play(key, wrong!.uci)?.key ?? key) : walk.keys[walk.at]}
+          evalAt={!s.settings.drill.evalBar ? null : arrows.length && wrong ? (play(key, wrong.uci)?.key ?? key) : walk.keys[walk.at]}
           onMove={(phase === 'ask' || phase === 'wrong') && home ? (u) => void move(u) : undefined} />
-        <WalkBar walk={walk} play={phase === 'wrong' ? 'Show why' : phase === 'done' && line.length > 1 ? "What's next" : undefined}>
-          {phase === 'ask' && home && 'Find a better move'}
+        <WalkBar walk={walk} play={phase === 'wrong' && wrong ? 'Show why' : phase === 'done' && line.length > 1 ? "What's next" : undefined}>
+          {phase === 'ask' && home && (item.saved ? 'Find the move you saved' : 'Find a better move')}
           {phase === 'checking' && 'Checking…'}
           {phase === 'wrong' && home && <span className="todo">Play <strong>{entry.san}</strong></span>}
         </WalkBar>
@@ -132,6 +139,7 @@ export function PositionCard({ item, game, top, steps, onDone, onNext, nextLabel
             <div className="row"><button disabled={phase === 'checking'} onClick={show}>Show answer</button></div>
           </>
         )}
+        {phase === 'wrong' && !wrong && <p className="verdict"><strong>{entry.san}</strong> <span>{does || 'is the move you saved'}</span></p>}
         {phase === 'wrong' && wrong && (
           <>
             <p className="verdict bad"><strong>{shown && 'You played '}{play(key, wrong.uci)?.san}</strong> <span>−{Math.round(wrong.loss)}% win chance</span></p>
@@ -153,7 +161,7 @@ export function PositionCard({ item, game, top, steps, onDone, onNext, nextLabel
           </>
         )}
         <More>
-          {phase === 'wrong' && <MoreWhy why={why} walk={walk} model={item.model} />}
+          {phase === 'wrong' && wrong && <MoreWhy why={why} walk={walk} model={item.model} />}
           {(phase === 'wrong' || phase === 'done') && (
             <>
               <p>{entry.san}: {SOURCE[entry.source]}</p>
