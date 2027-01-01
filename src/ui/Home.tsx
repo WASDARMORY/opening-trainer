@@ -17,7 +17,7 @@ export function Home({ go, drill }: { go: (tab: Tab) => void; drill: (mode: Mode
 
   const drills: { mode: Mode; icon: IconName; name: string; note: string; ready: boolean }[] = [
     { mode: 'fix', icon: 'reset', name: 'Last games', note: fresh ? `${plural(fresh, 'new mistake')} to fix` : 'Fix your latest mistakes', ready: fresh > 0 },
-    { mode: 'review', icon: 'Drill', name: 'Review', note: due ? `${due} due today` : scoped.length ? 'Done for today' : 'Your mistakes, spaced out over time', ready: due > 0 },
+    { mode: 'review', icon: 'Drill', name: 'Review', note: due ? `${due} due today` : scoped.length ? 'Done for today' : s.working ? 'Ready once your games are checked' : 'No mistakes to review', ready: due > 0 },
     { mode: 'line', icon: 'play', name: 'Play the line', note: 'Practice against likely replies', ready: true },
   ]
   // One drill stands out: the first with something to do.

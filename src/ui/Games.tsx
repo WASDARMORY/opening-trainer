@@ -56,8 +56,8 @@ export function Games({ see }: { see: (game: Game) => void }) {
                   <span className="about">
                     <span className="opening">{g.opening}</span>
                     <span className="muted small opening">
+                      {g.endTime > 0 && `${new Date(g.endTime).toLocaleDateString([], { month: 'short', day: 'numeric' })} · `}
                       {g.color === 'w' ? 'White' : 'Black'} vs {g.url ? <a href={g.url} target="_blank" rel="noreferrer">{g.opponent}</a> : g.opponent}
-                      {g.endTime > 0 && ` · ${new Date(g.endTime).toLocaleDateString([], { month: 'short', day: 'numeric' })}`}
                     </span>
                   </span>
                   {!g.analysis ? !s.working && <span className="muted small">Not checked</span> : m ? (
