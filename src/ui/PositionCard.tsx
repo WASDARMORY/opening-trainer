@@ -120,13 +120,13 @@ export function PositionCard({ item, game, top, onDone, onNext, nextLabel = 'Nex
         )}
         {phase === 'done' && (
           <>
-            <p className="verdict good told"><strong>{missed ? 'Coming back soon' : 'Correct'}</strong> <span>{does || entry.san}</span></p>
             <div className="row">
               <button className="primary" onClick={onNext}>{nextLabel}</button>
               {Math.floor(ply / 2) + 1 < lineMoves && (
                 <button onClick={() => playOn({ color, sans: [...lead, entry.san] })}>Play on</button>
               )}
             </div>
+            <p className="verdict good told"><strong>{missed ? 'Coming back soon' : 'Correct'}</strong> <span>{does || entry.san}</span></p>
             <LineMoves walk={walk} />
           </>
         )}

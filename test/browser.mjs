@@ -209,6 +209,8 @@ try {
   if (phone) {
     const [next, tabs] = [await page.getByRole('button', { name: 'Next', exact: true }).boundingBox(), await page.locator('.top').boundingBox()]
     check(next.y + next.height <= tabs.y, 'Next is in reach without scrolling')
+    const told = await page.locator('.verdict.good').boundingBox()
+    check(told.y + told.height <= tabs.y, `the result is readable without scrolling (${Math.round(tabs.y - told.y - told.height)}px to spare)`)
   }
   check(does.startsWith(`${right} `), `says what the right move does: ${does}`)
   await shot('drill-right')

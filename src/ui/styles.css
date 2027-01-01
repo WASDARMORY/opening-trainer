@@ -99,7 +99,7 @@ legend { padding: 0; margin-bottom: 8px; font-weight: 600; }
 .verdict { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 0 12px; padding: 8px 12px; border-radius: 8px; font-weight: 600; }
 .verdict strong { font-size: 1.15rem; }
 .verdict.told { display: grid; }
-.verdict.told span { color: var(--ink); font-weight: 400; }
+.verdict.told span { color: var(--ink); font-size: .9375rem; font-weight: 400; line-height: 1.35; }
 .verdict.good { background: var(--good-bg); color: var(--good); }
 .verdict.bad { background: var(--bad-bg); color: var(--bad); }
 .plain { list-style: none; margin: 0; padding: 0; }
@@ -226,6 +226,8 @@ summary { cursor: pointer; color: var(--accent); padding: 6px 0; }
   .top nav button { flex: 1 1 0; min-width: 0; display: grid; justify-items: center; gap: 2px; padding: 8px 0 7px; border: 0; font-size: .6875rem; line-height: 1.2; }
   .top nav button[aria-current] { color: var(--accent); }
   .top nav .icon { display: block; }
+  .panel.drill { padding-top: 10px; gap: 8px; }
+  .verdict.told { padding: 6px 12px; }
   .split, .side, .list-first { grid-template-columns: minmax(0, 1fr); gap: 8px; }
   .stage > *, .list-first .stage > * { max-width: none; }
   .with-eval { grid-template-columns: 22px minmax(0, 1fr); gap: 4px; }
