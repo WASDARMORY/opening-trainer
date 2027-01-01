@@ -118,6 +118,7 @@ input[type=range] { accent-color: var(--accent); }
 .moves { font-variant-numeric: tabular-nums; overflow-wrap: anywhere; color: var(--muted); }
 .verdict { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 0 12px; padding: 8px 12px; border-radius: 10px; font-weight: 600; }
 .verdict strong { font-size: 1.15rem; }
+.verdict.plain-told { background: var(--bg); }
 .verdict.told { display: grid; background: var(--bg); }
 .verdict.told span { color: var(--ink); font-size: .9375rem; font-weight: 400; line-height: 1.35; }
 .verdict.good { background: var(--good-bg); color: var(--good); }
@@ -330,10 +331,10 @@ summary { cursor: pointer; color: var(--accent); padding: 6px 0; }
   .plot, .chart .axis { touch-action: manipulation; }
   .bar-row .choice { flex: 1; }
   .bar-row .choice button { flex: 1 1 auto; padding: 8px 6px; font-size: .925rem; white-space: nowrap; }
-  .bar-row .icon-button, .bar-row input { min-height: 44px; }
-  .bar-row:has(input) .choice { flex: none; }
-  .bar-row:has(input) .choice button { min-width: 46px; }
-  .bar-row select, .bar-row input { flex: 1; }
+  .bar-row .icon-button, .bar-row input[type=search] { min-height: 44px; }
+  .bar-row:has([type=search]) .choice { flex: none; }
+  .bar-row:has([type=search]) .choice button { min-width: 46px; }
+  .bar-row select, .bar-row input[type=search] { flex: 1; }
   .sticky { position: static; }
   .sheet { margin: auto 0 0; width: 100%; max-width: 100%; border-radius: 16px 16px 0 0; border-width: 1px 0 0; }
   .sheet-body { padding-bottom: calc(24px + env(safe-area-inset-bottom)); }

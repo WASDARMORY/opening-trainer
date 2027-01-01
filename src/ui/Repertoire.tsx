@@ -9,6 +9,8 @@ import { Icon, IconButton } from './Icon'
 import { Choice, OddsTable, OpeningName, pct, plural, Switch } from './parts'
 import { useWalk, WalkBar } from './Walk'
 
+const fenKey = (sans: string[]) => sans.reduce((key, san) => play(key, san)?.key ?? key, START)
+
 export function Repertoire({ start }: { start: Spot }) {
   const s = useStore()
   const { autoReply, evalBar, lineMoves } = s.settings.drill
@@ -20,6 +22,11 @@ export function Repertoire({ start }: { start: Spot }) {
   /** What you just did, shown under the board until you move on. */
   const [said, setSaid] = useState({ key: '', text: '' })
   const [, redraw] = useState(0)
+  /**
+   * The position you asked to see your moves in. They stay hidden until then, so you can
+   * test yourself. Coming here to change a move shows them.
+   */
+  const [peek, setPeek] = useState(start.sans.length ? fenKey(start.sans) : '')
 
   const walk = useWalk('path', START, sans, 0, start.sans.length)
   const { at, keys, ucis } = walk
@@ -30,6 +37,7 @@ export function Repertoire({ start }: { start: Spot }) {
   const node = s.model(color).nodes.get(key)
   const entry = s.entry(color, key)
   const mistakes = s.model(color).corrections.get(key)?.mistakes ?? []
+  const open = yours && peek === key
 
   // Look up public games as you browse opponent positions.
   const wantPublic = !yours && s.settings.drill.publicGames
@@ -43,6 +51,7 @@ export function Repertoire({ start }: { start: Spot }) {
     // Following the moves already there keeps the rest of them for the forward button.
     if (sans[at] !== m.san) setSans([...sans.slice(0, at), m.san])
     walk.go(at + 1, true)
+    setPeek('')
     setWarning('')
     setAwaiting(mine)
   }
@@ -70,6 +79,7 @@ export function Repertoire({ start }: { start: Spot }) {
     setColor(c)
     setSans([])
     walk.go(0)
+    setPeek('')
     setWarning('')
     setAwaiting(c === 'b')
   }
@@ -99,10 +109,14 @@ export function Repertoire({ start }: { start: Spot }) {
   ))
 
   const moves = [...(node?.moves.values() ?? [])].sort((a, b) => b.games - a.games)
-  const odds = yours ? [] : replyOdds(s.model(color), key, s.publicLookup, s.settings.drill)
+  // On your turn these are the replies your opponent had a move ago.
+  const asked = yours ? at - 1 : at
+  const odds = asked < 0 ? [] : replyOdds(s.model(color), keys[asked], s.publicLookup, s.settings.drill)
   // After your move, offer to keep it if it isn't your recorded one.
   const mine = [at - 1, at - 2].find((i) => i >= 0 && turnOf(keys[i]) === color)
   const record = mine === undefined ? undefined : s.entry(color, keys[mine])
+  const slip = mine === undefined ? undefined : s.model(color).corrections.get(keys[mine])?.mistakes.find((m) => m.mistake.uci === ucis[mine])
+  const played = mine === undefined ? '' : sans[mine]
 
   return (
     <>
@@ -113,7 +127,7 @@ export function Repertoire({ start }: { start: Spot }) {
       <div className="split">
         <div className="stage">
           <Board position={key} color={color} last={ucis[at - 1]} onMove={(u) => add(u, yours)}
-            evalAt={evalBar ? key : null} arrows={entry ? [{ uci: entry.uci, tone: 'good' }] : []} />
+            evalAt={evalBar ? key : null} arrows={entry && open ? [{ uci: entry.uci, tone: 'good' }] : []} />
           <WalkBar walk={walk}>{said.key === key ? said.text : yours ? 'Your move' : complete ? `Reached move ${lineMoves}` : awaiting && autoReply ? 'Opponent to move…' : 'Pick a reply'}</WalkBar>
         </div>
         <section className="panel">
@@ -126,7 +140,17 @@ export function Repertoire({ start }: { start: Spot }) {
             </p>
           </div>
           {warning && <p className="notice">{warning}</p>}
-          {yours ? (
+          {record && (
+            <p className={`verdict small ${record.uci === ucis[mine!] ? 'good' : slip ? 'bad' : 'plain-told'}`}>
+              {record.uci === ucis[mine!] ? `${played} is your go-to move`
+                : slip ? `${played} costs about ${Math.round(slip.mistake.loss)}% win chance. Your go-to move is ${record.san}`
+                : `You played ${played}. Your go-to move is ${record.san}`}
+            </p>
+          )}
+          {yours && !open && (moves.length > 0 || entry) && (
+            <div className="row"><button onClick={() => setPeek(key)}>Show my moves</button></div>
+          )}
+          {open || (yours && !moves.length && !entry) ? (
             <ul className="plain choices">
               {entry && !node?.moves.has(entry.uci) && (
                 <li className="on"><button className="link" onClick={() => add(entry.uci, true)}>{entry.san}</button>{tag}</li>
@@ -146,7 +170,12 @@ export function Repertoire({ start }: { start: Spot }) {
               })}
               {!moves.length && !entry && <li className="muted">New to you. Play any move.</li>}
             </ul>
-          ) : odds.length ? <OddsTable odds={odds} onPick={(u) => add(u, false)} /> : <p className="muted">No games go further.</p>}
+          ) : odds.length ? (
+            <div>
+              {yours && <p className="muted small">{at > 1 ? `Replies to ${sans[at - 2]}` : "Opponent's first moves"}</p>}
+              <OddsTable odds={odds} played={yours ? ucis[at - 1] : undefined} onPick={yours ? undefined : (u) => add(u, false)} />
+            </div>
+          ) : !yours && <p className="muted">No games go further.</p>}
           {mine !== undefined && record?.uci !== ucis[mine] && !s.isHabit(color, keys[mine], ucis[mine]) && (
             <button onClick={() => void choose(keys[mine], ucis[mine])}>Choose {walk.sans[mine]} as my go-to move</button>
           )}

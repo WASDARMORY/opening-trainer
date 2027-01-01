@@ -137,7 +137,8 @@ export function PositionCard({ item, game, top, steps, onDone, onNext, nextLabel
               )}
             </div>
             <p className={`verdict told ${missed ? '' : 'good'}`}><strong>{missed ? "You'll see this again soon" : 'Correct'}</strong> <span>{does || entry.san}</span></p>
-            {line.length > 1 && <LineMoves walk={walk} />}
+            {/* Your next moves stay hidden unless you ask what comes next. */}
+            {(walk.playing || walk.at > ply + 1) && <LineMoves walk={walk} />}
           </>
         )}
         <More>
