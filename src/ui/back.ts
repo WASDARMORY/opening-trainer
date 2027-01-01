@@ -21,6 +21,13 @@ export function step(next: Step) {
 export const keep = (setup: unknown) => history.replaceState({ ...now(), kept: setup }, '')
 export const kept = <T>() => now().kept as T | undefined
 
+/** Closes everything opened on top of the current screen. False if nothing was. */
+export function closeAll(): boolean {
+  const open = now().layer ?? 0
+  if (open) history.go(-open)
+  return open > 0
+}
+
 /** Goes back to an earlier scroll position once the screen there has been drawn. */
 export const restoreScroll = (e: PopStateEvent) =>
   requestAnimationFrame(() => requestAnimationFrame(() => scrollTo({ top: (e.state as Step | null)?.y ?? 0 })))
@@ -53,6 +60,8 @@ export function useLayer(close: () => void) {
     leave: () => {
       // A second tap before the first has taken effect must not go back twice.
       if (leaving.current) return
+      // Nothing to go back to when another step has been added on top since.
+      if ((now().layer ?? 0) < depth.current) depth.current = 0
       if (!depth.current) return latest.current()
       leaving.current = true
       history.back()

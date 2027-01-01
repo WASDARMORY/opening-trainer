@@ -509,7 +509,8 @@ try {
       await page.waitForTimeout(300)
     }
     chess.load(`${fen} w - - 0 1`)
-    const m = chess.moves({ verbose: true }).find((x) => !x.captured && !x.promotion && 'pn'.includes(x.piece))
+    const legal = chess.moves({ verbose: true }).filter((x) => !x.promotion)
+    const m = legal.find((x) => !x.captured && 'pn'.includes(x.piece)) ?? legal[0]
     await move(m.from, m.to)
     await page.locator(`[data-square="${m.to}"] [data-piece^="w"]`).waitFor()
     if (await page.getByText('Line finished').count()) break

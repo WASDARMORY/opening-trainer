@@ -5,12 +5,13 @@ import {
   buildModel, lineOdds, listItems, pickedFor, pickWeighted, reachChances, replyOdds, towards, yourMoves,
   type Item, type Model, type Odds, type PublicLookup,
 } from '../core/model'
+import { lineId, setAt, setBy, type SetMove } from '../core/lines'
 import { gameFromPgn, splitPgn } from '../core/pgn'
 import { entryId, play, toSan, turnOf } from '../core/position'
 import { grade, newCard, reviewFromGame } from '../core/srs'
 import {
   DEFAULT_SETTINGS, upgradeSettings,
-  type Color, type DrillSettings, type Entry, type Game, type Mistake, type PublicMove, type Search, type Settings,
+  type BuiltLine, type Color, type DrillSettings, type Entry, type Game, type Mistake, type PublicMove, type Search, type Settings,
 } from '../core/types'
 import { fetchGames } from './chesscom'
 import { db } from './db'
@@ -35,10 +36,19 @@ function engineCount() {
   return Math.max(1, Math.min(most, (navigator.hardwareConcurrency || 2) - 1))
 }
 
+export interface Reply {
+  uci: string
+  odds: Odds[]
+  /** It comes from a line you built. */
+  set?: boolean
+}
+
 export interface Backup {
   settings: Settings
   games: Game[]
   entries: Entry[]
+  /** Missing from backups made before lines could be built. */
+  lines?: BuiltLine[]
 }
 
 class Store {
@@ -46,6 +56,7 @@ class Store {
   settings: Settings = DEFAULT_SETTINGS
   games = new Map<string, Game>()
   entries = new Map<string, Entry>()
+  lines: BuiltLine[] = []
   progress: Progress | null = null
   error = ''
   publicNotice = ''
@@ -91,6 +102,7 @@ class Store {
     if (saved && saved.version !== this.settings.version) await d.put('meta', this.settings, 'settings')
     this.months = ((await d.get('meta', 'months')) as string[]) ?? []
     this.lastSync = ((await d.get('meta', 'lastSync')) as number) ?? 0
+    this.lines = ((await d.get('meta', 'lines')) as BuiltLine[]) ?? []
     for (const g of await d.getAll('games')) this.games.set(g.id, g)
     for (const e of await d.getAll('entries')) this.entries.set(e.id, e)
     const keys = await d.getAllKeys('public')
@@ -386,11 +398,11 @@ class Store {
   }
 
   /**
-   * Plays the opponent's move: weighted by your games and public ones, as set in the
+   * Plays the opponent's move: the one set in your lines, or else weighted by your games and public ones, as set in the
    * drill options, or Stockfish's choice where there are none. Null if nothing is left.
    * Takes the positions of the line so far, the one to reply in last.
    */
-  async reply(color: Color, path: string[]): Promise<{ uci: string; odds: Odds[] } | null> {
+  async reply(color: Color, path: string[]): Promise<Reply | null> {
     const key = path.at(-1)!
     const { drill, threshold } = this.settings
     if (drill.publicGames)
@@ -398,10 +410,23 @@ class Store {
     const model = this.model(color)
     const items = this.items().filter((i) => i.entry.color === color)
     const all = lineOdds(replyOdds(model, key, this.publicLookup, drill), items, model, drill, threshold)
+    const set = this.setMoves(color, key)
+    if (set.length) {
+      // Your lines decide. Taking turns gets through all of them.
+      const next = set[(set.findIndex((m) => m.uci === this.lastSet.get(entryId(color, key))) + 1) % set.length]
+      return { uci: next.uci, odds: all, set: true }
+    }
     const odds = towards(all, path, pickedFor(drill, color), this.activeGames.filter((g) => g.color === color))
     if (odds.length) return { uci: odds[pickWeighted(odds.map((o) => o.chance))].uci, odds }
     const move = drill.keepGoing ? await this.engineReply(key) : null
     return move && { uci: move.uci, odds: [] }
+  }
+
+  /** The reply last played in each position your lines cover. */
+  private lastSet = new Map<string, string>()
+  /** Call once a reply is on the board, so the next one can come from another line. */
+  replied(color: Color, key: string, uci: string) {
+    this.lastSet.set(entryId(color, key), uci)
   }
 
   /** Checked games of any age that match the filters, newest first. */
@@ -463,6 +488,7 @@ class Store {
 
   /** Your own pick, or a leftover suggestion that no drill uses any more. */
   canRemove(e: Entry): boolean {
+    if (this.setMoves(e.color, e.key).length) return false
     return e.source === 'manual' || !this.model(e.color).corrections.has(e.key)
   }
 
@@ -477,6 +503,79 @@ class Store {
     const [worst] = [...mistakes].sort((a, b) => b.games.length - a.games.length)
     await this.record(color, key, worst.mistake.uci)
     this.changed()
+  }
+
+  // ---- Lines you built -------------------------------------------------------
+
+  /** The moves your lines set in a position, for whoever is to move there. */
+  setMoves(color: Color, key: string): SetMove[] {
+    return setAt(this.lines, color, key)
+  }
+
+  private async saveLines(lines: BuiltLine[]) {
+    this.lines = lines
+    this.changed()
+    await (await db()).put('meta', lines, 'lines')
+  }
+
+  /** The entry for a move set by a line, keeping other moves that were fine, except one that goes. */
+  private entryFor(line: BuiltLine, m: SetMove, gone?: string): Entry {
+    const id = entryId(line.color, m.key)
+    const old = this.entries.get(id)
+    const now = Date.now()
+    return {
+      id, color: line.color, key: m.key, uci: m.uci, san: m.san, source: 'manual', line: line.sans.slice(m.ply),
+      accepted: old ? [...new Set([old.uci, ...old.accepted])].filter((u) => u !== m.uci && u !== gone) : [],
+      card: newCard(now), history: [], createdAt: now,
+    }
+  }
+
+  /** Saves a line. Your moves in it become the answers in drills, and the opponent's the replies you get. */
+  async addLine(l: Pick<BuiltLine, 'color' | 'opening' | 'start' | 'sans'>) {
+    const id = lineId(l)
+    if (this.lines.some((x) => x.id === id)) return
+    const line: BuiltLine = { ...l, id, createdAt: Date.now(), before: {} }
+    const entries: Entry[] = []
+    for (const m of setBy(line)) {
+      if (!m.yours) continue
+      const old = this.entry(l.color, m.key)
+      if (old && !this.setMoves(l.color, m.key).length) line.before[m.key] = old
+      if (old?.uci !== m.uci) entries.push(this.entryFor(line, m))
+    }
+    for (const e of entries) await this.putEntry(e)
+    await this.saveLines([...this.lines, line])
+  }
+
+  /** Removes a line and puts back what it replaced. Returns a way to undo that. */
+  async removeLine(id: string): Promise<() => Promise<void>> {
+    const line = this.lines.find((l) => l.id === id)
+    if (!line) return async () => {}
+    const mine = setBy(line).filter((m) => m.yours)
+    const lines = this.lines
+    const entries = mine.map((m) => [entryId(line.color, m.key), this.entry(line.color, m.key)] as const)
+
+    let rest = lines.filter((l) => l !== line)
+    const replaced: string[] = []
+    for (const m of mine) {
+      const others = setAt(rest, line.color, m.key)
+      const before = line.before[m.key]
+      const entry = this.entry(line.color, m.key)
+      if (others.length) {
+        const heir = rest.find((l) => l.color === line.color && setBy(l).some((x) => x.key === m.key))!
+        // Another line still sets a move here, so it takes over what to put back.
+        if (before) rest = rest.map((l) => (l === heir ? { ...l, before: { ...l.before, [m.key]: before } } : l))
+        if (!others.some((o) => o.uci === entry?.uci)) await this.putEntry(this.entryFor(heir, others[0], m.uci))
+        else if (entry && !others.some((o) => o.uci === m.uci)) await this.putEntry({ ...entry, accepted: entry.accepted.filter((u) => u !== m.uci) })
+      } else if (!before) replaced.push(m.key)
+      else if (before.uci !== entry?.uci) await this.putEntry(before)
+    }
+    await this.saveLines(rest)
+    for (const key of replaced) await this.removeMove(line.color, key)
+
+    return async () => {
+      for (const [, e] of entries) if (e) await this.putEntry(e)
+      await this.saveLines(lines)
+    }
   }
 
   model(color: Color): Model {
@@ -591,7 +690,7 @@ class Store {
     const settings = { ...this.settings, lichessToken: '' }
     return JSON.stringify({
       app: 'opening-trainer', version: 1, settings,
-      games: [...this.games.values()], entries: [...this.entries.values()],
+      games: [...this.games.values()], entries: [...this.entries.values()], lines: this.lines,
     })
   }
 
@@ -619,6 +718,7 @@ class Store {
     await tx.done
     this.games = new Map(data.games.map((g) => [g.id, g]))
     this.entries = new Map(data.entries.map((e) => [e.id, e]))
+    await this.saveLines(data.lines ?? [])
     this.lastSync = 0
     this.reconnect()
     await d.put('meta', this.lastSync, 'lastSync')

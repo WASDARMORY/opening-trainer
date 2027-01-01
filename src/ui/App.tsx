@@ -2,7 +2,7 @@ import { useEffect, useState, useSyncExternalStore } from 'react'
 import type { Color, Game } from '../core/types'
 import { store, useStore } from '../services/store'
 import { updates } from '../services/updates'
-import { restoreScroll, step } from './back'
+import { closeAll, restoreScroll, step } from './back'
 import { Drill, type Mode } from './Drill'
 import { Games } from './Games'
 import { Home } from './Home'
@@ -102,7 +102,7 @@ export function App() {
         <h1>Opening Trainer</h1>
         <nav aria-label="Main">
           {TABS.map((t) => (
-            <button key={t} aria-current={t === tab ? 'page' : undefined} onClick={() => go(t)}>
+            <button key={t} aria-current={t === tab ? 'page' : undefined} onClick={() => (t === tab && closeAll()) || go(t)}>
               <Icon name={t} /><span>{t}</span>
             </button>
           ))}

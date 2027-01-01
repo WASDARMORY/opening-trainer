@@ -9,7 +9,7 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "test": "vitest run",
-    "test:browser": "npm run build && node test/browser.mjs desktop && node test/browser.mjs phone && node test/update.mjs",
+    "test:browser": "npm run build && node test/browser.mjs desktop && node test/browser.mjs phone && node test/lines.mjs && node test/update.mjs",
     "typecheck": "tsc --noEmit",
     "openings": "node scripts/build-openings.mjs"
   },

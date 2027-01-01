@@ -1,0 +1,84 @@
+import { play, START, turnOf } from './position'
+import type { BuiltLine, Color } from './types'
+
+/** Built lines always run to this move. */
+export const BUILD_MOVES = 6
+/** How many half-moves that is: a line ends with your own move. */
+export const fullLength = (color: Color) => BUILD_MOVES * 2 - (color === 'w' ? 1 : 0)
+
+/** The same moves from the same opening are the same line. */
+export const lineId = (l: Pick<BuiltLine, 'color' | 'start' | 'sans'>) => `${l.color}|${l.start}|${l.sans.join(' ')}`
+
+export interface SetMove {
+  key: string
+  uci: string
+  san: string
+  ply: number
+  yours: boolean
+}
+
+const known = new WeakMap<object, SetMove[]>()
+
+/** The moves a line sets, for both sides. Those of the opening it starts from are not among them. */
+export function setBy(l: Pick<BuiltLine, 'color' | 'start' | 'sans'>): SetMove[] {
+  const seen = known.get(l)
+  if (seen) return seen
+  const out: SetMove[] = []
+  let key = START
+  for (const [ply, san] of l.sans.entries()) {
+    const m = play(key, san)
+    if (!m) break
+    if (ply >= l.start) out.push({ key, uci: m.uci, san: m.san, ply, yours: turnOf(key) === l.color })
+    key = m.key
+  }
+  known.set(l, out)
+  return out
+}
+
+/** The moves your lines set in one position, oldest line first. Yours or your opponent's, whoever is to move. */
+export const setAt = (lines: BuiltLine[], color: Color, key: string): SetMove[] => {
+  const found = new Map<string, SetMove>()
+  for (const l of lines) if (l.color === color) for (const m of setBy(l)) if (m.key === key && !found.has(m.uci)) found.set(m.uci, m)
+  return [...found.values()]
+}
+
+export interface LineGroup {
+  color: Color
+  opening: string
+  /** The moves of the opening itself. */
+  lead: string[]
+  lines: BuiltLine[]
+}
+
+/** Lines that start from the same opening, together. */
+export function groupLines(lines: BuiltLine[]): LineGroup[] {
+  const groups = new Map<string, LineGroup>()
+  for (const l of lines) {
+    const lead = l.sans.slice(0, l.start)
+    const id = `${l.color}|${lead.join(' ')}`
+    const group = groups.get(id)
+    if (group) group.lines.push(l)
+    else groups.set(id, { color: l.color, opening: l.opening, lead, lines: [l] })
+  }
+  return [...groups.values()]
+}
+
+/** Spells names the same however they are typed, so "karo cann" finds the Caro-Kann. */
+const plain = (text: string) =>
+  text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/['’.]/g, '').replace(/k/g, 'c').replace(/ph/g, 'f').replace(/[^a-z0-9]+/g, ' ').trim()
+
+/** Openings whose name has every word typed, main openings first. */
+export function findOpenings(names: string[], query: string): string[] {
+  const words = plain(query).split(' ').filter(Boolean)
+  if (!words.length) return []
+  const rank = (name: string) => (name.includes(':') ? 2 : 0) + (plain(name).startsWith(words[0]) ? 0 : 1)
+  return names
+    .filter((name) => words.every((w) => ` ${plain(name)}`.includes(` ${w}`)))
+    .sort((a, b) => rank(a) - rank(b) || a.length - b.length)
+}
+
+/** Well-known openings to offer first, by the color that chooses them. */
+export const POPULAR: Record<Color, string[]> = {
+  w: ['Italian Game', 'Ruy Lopez', 'Vienna Game', 'Scotch Game', "King's Gambit", "Queen's Gambit", 'London System', 'English Opening'],
+  b: ['Sicilian Defense', 'Caro-Kann Defense', 'French Defense', 'Scandinavian Defense', "Queen's Gambit Declined", 'Slav Defense', "King's Indian Defense", 'Nimzo-Indian Defense'],
+}

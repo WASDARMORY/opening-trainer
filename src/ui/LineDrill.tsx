@@ -1,10 +1,10 @@
 import { Chess } from 'chess.js'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { isGood } from '../core/analyze'
-import { colorsIn, pickedFor, pickWeighted, type Odds } from '../core/model'
+import { colorsIn, pickedFor, pickWeighted } from '../core/model'
 import { fenOf, nameOpening, numbered, play, START, toSan, turnOf } from '../core/position'
 import type { Color } from '../core/types'
-import { store, useStore } from '../services/store'
+import { store, useStore, type Reply } from '../services/store'
 import type { Spot } from './App'
 import { Board } from './Board'
 import { listPicked } from './Openings'
@@ -39,7 +39,7 @@ interface Missed {
 const THINK = 450
 
 /** A whole opening against realistic replies, from the start or from a given position. */
-export function LineDrill({ from, back }: { from: Spot | null; back: () => void }) {
+export function LineDrill({ from, back, built }: { from: Spot | null; back: () => void; /** Practicing lines you built, one after another. */ built?: boolean }) {
   const s = useStore()
   const d = s.settings.drill
   const [line, setLine] = useState<Line>(() => (from ? fresh(from.color, from.sans) : fresh('w')))
@@ -47,11 +47,13 @@ export function LineDrill({ from, back }: { from: Spot | null; back: () => void 
   const [note, setNote] = useState('')
   const [checking, setChecking] = useState(false)
   const [wrong, setWrong] = useState<{ uci: string; right: string; loss: number; punish: string[] } | null>(null)
-  const [reply, setReply] = useState<{ odds: Odds[]; uci: string } | null>(null)
+  const [reply, setReply] = useState<Reply | null>(null)
   const [score, setScore] = useState({ right: 0, wrong: 0 })
   const [missed, setMissed] = useState<Missed[]>([])
   const [round, setRound] = useState(0)
   const run = useRef(0)
+  /** Fine moves tried here that your lines don't have. */
+  const astray = useRef(0)
 
   const begin = useCallback((next: Line) => {
     run.current++
@@ -62,6 +64,7 @@ export function LineDrill({ from, back }: { from: Spot | null; back: () => void 
     setChecking(false)
     setWrong(null)
     setReply(null)
+    astray.current = 0
     setScore({ right: 0, wrong: 0 })
   }, [])
   const start = useCallback(() => {
@@ -107,6 +110,7 @@ export function LineDrill({ from, back }: { from: Spot | null; back: () => void 
       ])
       if (run.current !== id) return
       if (!next) return setOver('No games go further')
+      store.replied(line.color, key, next.uci)
       setReply(next)
       push(next.uci)
     })()
@@ -126,13 +130,18 @@ export function LineDrill({ from, back }: { from: Spot | null; back: () => void 
       return push(uci)
     }
     const entry = s.entry(line.color, key)
+    const set = s.setMoves(line.color, key)
     const good = (text = '') => {
-      if (entry?.uci === uci) void s.gradeEntry(entry.id, true)
-      setScore((x) => ({ ...x, right: x.right + 1 }))
+      // Right only counts on the first try.
+      if (!astray.current) {
+        if (entry?.uci === uci) void s.gradeEntry(entry.id, true)
+        setScore((x) => ({ ...x, right: x.right + 1 }))
+      }
+      astray.current = 0
       setNote(text)
       push(uci)
     }
-    if (entry ? isGood(entry, uci) : s.isHabit(line.color, key, uci)) return good()
+    if (set.length ? set.some((m) => m.uci === uci) : entry ? isGood(entry, uci) : s.isHabit(line.color, key, uci)) return good()
 
     const id = run.current
     setChecking(true)
@@ -140,11 +149,16 @@ export function LineDrill({ from, back }: { from: Spot | null; back: () => void 
     if (run.current !== id) return
     setChecking(false)
     if (!j) return setNote("Couldn't check that move. Try another.")
-    if (j.loss < s.settings.threshold) return good('Good move')
+    const san = play(key, uci)!.san
+    if (j.loss < s.settings.threshold) {
+      if (!set.length) return good('Good move')
+      return setNote(astray.current++ ? `Your line has ${set.map((m) => m.san).join(' or ')}` : `${san} is fine, but not in your line. Try again`)
+    }
+    astray.current = 0
     if (entry) void s.gradeEntry(entry.id, false)
     setScore((x) => ({ ...x, wrong: x.wrong + 1 }))
-    const best = entry?.uci ?? j.best.uci
-    setMissed((all) => [...all, { lead: line.sans, played: play(key, uci)!.san, right: play(key, best)?.san ?? '' }])
+    const best = set[0]?.uci ?? entry?.uci ?? j.best.uci
+    setMissed((all) => [...all, { lead: line.sans, played: san, right: play(key, best)?.san ?? '' }])
     setWrong({ uci, right: best, loss: j.loss, punish: toSan(key, j.played.pv) })
   }
 
@@ -176,14 +190,14 @@ export function LineDrill({ from, back }: { from: Spot | null; back: () => void 
           <div>
             <OpeningName name={ply ? nameOpening(line.keys).opening : yours ? 'Play your first move' : `You are ${side}`} />
             <p className="muted small">
-              {[!ply && picked, note, reply && !reply.odds.length && 'Stockfish is replying', (score.right > 0 || score.wrong > 0) && tally].filter(Boolean).join(' · ')}
+              {[!ply && picked, note, reply && !reply.odds.length && !reply.set && 'Stockfish is replying', (score.right > 0 || score.wrong > 0) && tally].filter(Boolean).join(' · ')}
             </p>
           </div>
         )}
         {!wrong && (over || ply > 0) && (
           <div className="row">
-            {over && from && <button className="primary" ref={focus} onClick={back}>Back to drill</button>}
-            <button className={over && !from ? 'primary' : ''} onClick={start}>{over && !from ? 'Next line' : 'Restart'}</button>
+            {over && from && !built && <button className="primary" ref={focus} onClick={back}>Back to drill</button>}
+            <button className={over && (!from || built) ? 'primary' : ''} onClick={start}>{over && (!from || built) ? 'Next line' : 'Restart'}</button>
           </div>
         )}
         {over && missed.length > 0 && (

@@ -209,6 +209,11 @@ th:last-child, td:last-child { padding-right: 0; }
 .chosen .icon { width: 16px; height: 16px; }
 .suggested { display: inline-flex; align-items: center; gap: 4px; }
 .suggested .icon-button { border: 0; background: none; color: var(--muted); }
+.choices .built { flex: 1; padding-block: 10px; line-height: 1.45; text-decoration: none; }
+.choices .built + .icon-button { border: 0; background: none; color: var(--muted); margin-right: -10px; }
+.openings-list li + li { border-top: 1px solid var(--line); }
+.openings-list button { display: grid; width: 100%; min-height: 52px; gap: 2px; padding: 8px 0; border: 0; background: none; text-align: left; justify-items: start; }
+.undo { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0; }
 .choices .link { min-width: 52px; min-height: 44px; text-align: left; }
 .cut { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 input[type=search] { appearance: none; flex: 0 1 280px; min-width: 0; text-overflow: ellipsis; }

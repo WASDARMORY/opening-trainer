@@ -74,6 +74,20 @@ export interface Entry {
   createdAt: number
 }
 
+/** A line you built, playing both sides. Its moves are the set ones in their positions. */
+export interface BuiltLine {
+  id: string
+  color: Color
+  /** The opening it starts from. */
+  opening: string
+  /** How many of the moves belong to that opening, and so are not set. */
+  start: number
+  sans: string[]
+  createdAt: number
+  /** What you had on record in these positions before, to put back when the line goes. */
+  before: Record<string, Entry>
+}
+
 /** One engine line. Scores are from the side to move's point of view. */
 export interface EngineLine {
   uci: string

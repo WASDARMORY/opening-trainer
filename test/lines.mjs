@@ -1,0 +1,264 @@
+// Builds, practices and removes lines in the built app, on a phone and a wide screen.
+// Usage: node test/lines.mjs [folder for screenshots]
+import { readFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
+import { preview } from 'vite'
+import { Chess } from 'chess.js'
+
+const { chromium, devices } = createRequire(import.meta.url)('playwright')
+const folder = process.argv[2]
+const server = await preview({ preview: { port: 4197, strictPort: true }, logLevel: 'error' })
+const browser = await chromium.launch()
+
+const A = '1. e4 e5 2. Nc3 Nf6 3. f4 d5 4. fxe5 Nxe4 5. Nf3 Be7 6. d4'
+const B = '1. e4 e5 2. Nc3 Nc6 3. f4 exf4 4. Nf3 g5 5. d4 g4 6. Bc4'
+const movesOf = (pgn) => {
+  const c = new Chess()
+  c.loadPgn(pgn)
+  return c.history({ verbose: true })
+}
+
+async function run(name, setup) {
+  const context = await browser.newContext({ ...setup, serviceWorkers: 'block' })
+  const page = await context.newPage()
+  page.setDefaultTimeout(12_000)
+  const problems = []
+  page.on('pageerror', (e) => problems.push(String(e)))
+  const check = (ok, what) => {
+    if (!ok) throw new Error('FAILED: ' + what)
+    console.log(`ok  ${name}: ${what}`)
+  }
+  const shot = (what) => folder && page.screenshot({ path: `${folder}/lines-${name}-${what}.png` })
+  const button = (n, exact = true) => page.getByRole('button', { name: n, exact })
+  const square = (q) => page.locator(`[data-square="${q}"]`)
+  const play = async (m) => {
+    for (const q of [m.from, m.to]) await (setup.hasTouch ? square(q).tap() : square(q).click())
+    await square(m.to).locator(`[data-piece="${m.color}${m.piece.toUpperCase()}"]`).waitFor()
+  }
+  const has = (m) => square(m.to).locator(`[data-piece="${m.color}${m.piece.toUpperCase()}"]`).waitFor()
+  const settle = () => page.waitForTimeout(300)
+  const entries = () => page.evaluate(() => new Promise((ok) => {
+    const open = indexedDB.open('opening-trainer')
+    open.onsuccess = () => {
+      const all = open.result.transaction('entries').objectStore('entries').getAll()
+      all.onsuccess = () => { open.result.close(); ok(all.result.map((e) => `${e.key.split(' ')[1]} ${e.san} ${e.source}`).sort()) }
+    }
+  }))
+  try {
+    await page.route('https://api.chess.com/**', (r) => r.abort())
+    await page.route('https://explorer.lichess**', (r) => r.abort())
+    await page.goto(server.resolvedUrls.local[0])
+    await page.getByRole('navigation').getByRole('button', { name: 'Repertoire' }).click()
+    await button('Build my lines').click()
+    await shot('empty')
+    await button('Choose an opening').click()
+    await button(/^Italian Game/).waitFor()
+    await shot('choose')
+    await page.getByLabel('Find an opening').fill('karo cann')
+    check((await page.locator('.openings-list strong').first().innerText()) === 'Caro-Kann Defense', 'finds an opening however it is spelled')
+    await page.getByLabel('Find an opening').fill('vienna')
+    await button('Vienna Game 1. e4 e5 2. Nc3').click()
+
+    await square('c3').locator('[data-piece="wN"]').waitFor()
+    check(await page.getByText("Opponent's move").isVisible(), 'starts after the moves of the opening')
+    const [a, b] = [movesOf(A), movesOf(B)]
+    let early = 0
+    for (const m of a.slice(3)) {
+      early += await button('Save line').count()
+      await play(m)
+    }
+    await button('Save line').waitFor()
+    check(!early && (await page.getByText('All 6 moves').isVisible()), 'goes on to move 6, and ends there')
+    const save = await button('Save line').boundingBox()
+    if (setup.hasTouch) check(save.y + save.height < (await page.locator('.top').boundingBox()).y, 'Save is in reach without scrolling')
+    await shot('finished')
+    check((await entries()).length === 0, 'nothing is set before you save')
+    await button('Save line').click()
+    await page.getByText('Line saved').waitFor()
+    check((await entries()).join() === 'w Nf3 manual,w d4 manual,w f4 manual,w fxe5 manual', `only your moves after the opening are set: ${await entries()}`)
+
+    await button('Add another').click()
+    await square('f6').locator('[data-piece]').waitFor({ state: 'detached' })
+    check(await page.getByText('Already in your lines: Nf6').isVisible(), 'shows which replies you have already covered')
+    await shot('building')
+    // Going back and playing something else replaces the rest
+    const other = movesOf('1. e4 e5 2. Nc3 Bc5 3. Nf3')
+    for (const m of other.slice(3)) await play(m)
+    await button('Reset to the position').click()
+    await settle()
+    for (const m of b.slice(3)) await play(m)
+    await button('Save line').click()
+    await page.getByText('Line saved').waitFor()
+    await button('Done').click()
+    const group = page.getByRole('region', { name: 'Vienna Game as White' })
+    check((await group.locator('li').count()) === 2 && (await group.getByText('2... Nc6 3. f4 exf4 4. Nf3 g5 5. d4 g4 6. Bc4').isVisible()), 'lists both lines under their opening')
+    await shot('list')
+
+    // Practice: the opponent plays your replies, taking turns, and your set moves are the answers
+    await group.getByRole('button', { name: 'Practice' }).click()
+    const one = async (moves, first) => {
+      await has(moves[3])
+      if (first) {
+        await settle()
+        await square('g1').click()
+        await square('f3').click()
+        await page.getByText('Nf3 is fine, but not in your line. Try again').waitFor()
+        check(await square('g1').locator('[data-piece]').isVisible(), 'a good move that is not the set one is asked for again')
+        await shot('astray')
+        await square('g1').click()
+        await square('f3').click()
+        await page.getByText('Your line has f4').waitFor()
+      }
+      for (let i = 4; i < moves.length; i += 2) {
+        await page.getByText('Your move', { exact: true }).waitFor()
+        await settle()
+        await play(moves[i])
+        if (moves[i + 1]) await has(moves[i + 1])
+      }
+      await page.getByText('Line finished').waitFor()
+    }
+    await one(a, true)
+    check(await page.getByText('3 right').isVisible(), 'a move you needed a hint for is not counted as right')
+    await shot('practiced')
+    await button('Next line').click()
+    await one(b)
+    check(await page.getByText('4 right').isVisible(), 'the next line is the other one, all the way to move 6')
+    await button('My lines').click()
+
+    // The tab you are on closes what is open, however deep
+    await group.getByRole('button', { name: 'Add a line' }).click()
+    await page.getByText("Opponent's move").waitFor()
+    await page.getByRole('navigation').getByRole('button', { name: 'Repertoire' }).click()
+    await page.getByText('Starting position').waitFor()
+    await button('My lines').click()
+    await group.getByRole('button', { name: 'Add a line' }).click()
+    await button('My lines').click()
+    await group.waitFor()
+    await button('Repertoire').first().waitFor()
+    check(true, 'tapping the Repertoire tab leaves the builder, and going back still works after')
+
+    // Kept after a reload, and in backups
+    await page.reload()
+    await page.getByRole('navigation').getByRole('button', { name: 'Repertoire' }).click()
+    await button('My lines').click()
+    check((await group.locator('li').count()) === 2, 'lines are still there after a reload')
+
+    // Removing
+    const before = (await entries()).join()
+    await group.getByRole('button', { name: /^Remove 2\.\.\. Nf6/ }).click()
+    await page.getByText('Line removed').waitFor()
+    check((await group.locator('li').count()) === 1 && (await entries()).join() !== before, 'a line can be removed')
+    await shot('removed')
+    await button('Undo').click()
+    await group.locator('li').nth(1).waitFor()
+    await settle()
+    check((await entries()).join() === before, 'and brought back')
+    for (const n of [1, 0]) {
+      await group.locator('li .icon-button').first().click()
+      await page.waitForFunction((n) => document.querySelectorAll('.choices li').length === n, n)
+    }
+    await settle()
+    check((await entries()).length === 0, 'removing every line leaves none of its moves set')
+
+    // An opening as Black, left half way
+    await button('Choose an opening').click()
+    await button('Black').click()
+    await button(/^Caro-Kann Defense/).click()
+    const caro = movesOf('1. e4 c6 2. d4 d5 3. Nc3 dxe4 4. Nxe4 Bf5 5. Ng3 Bg6 6. h4 h6')
+    for (const m of caro.slice(2)) await play(m)
+    await button('Save line').click()
+    await page.goBack()
+    await page.getByRole('region', { name: 'Caro-Kann Defense as Black' }).waitFor()
+    check((await entries()).join().startsWith('b Bf5') && (await entries()).length === 5, 'works as Black, and swiping back returns to your lines')
+    await page.goBack()
+    await page.getByText('Starting position').waitFor()
+
+    // The rest of the app follows the lines too
+    await button('Black').click()
+    await page.getByText('Your move', { exact: true }).waitFor({ timeout: 20_000 })
+    check(!problems.length, 'no errors ' + problems.join(' | '))
+    await context.close()
+  } catch (e) {
+    await shot('failed')
+    console.error(name, String(e), problems, '\nOn screen:\n' + (await page.locator('main').innerText().catch(() => '')).replace(/\n([a-h]|\d)(?=\n)/g, '').slice(0, 900))
+    process.exitCode = 1
+  }
+}
+
+/** What you had before a line comes back when it goes, and backups carry lines. */
+async function keeps() {
+  const context = await browser.newContext({ viewport: { width: 1200, height: 860 }, serviceWorkers: 'block' })
+  const page = await context.newPage()
+  page.setDefaultTimeout(12_000)
+  const check = (ok, what) => {
+    if (!ok) throw new Error('FAILED: ' + what)
+    console.log('ok  data: ' + what)
+  }
+  const keyAfter = (n) => movesOf(A)[n - 1].after.split(' ').slice(0, 4).join(' ')
+  const entry = (key, uci, san, source) => ({
+    id: `w|${key}`, color: 'w', key, uci, san, source, accepted: [], line: [san],
+    card: { stage: 3, due: 5, passes: 3, fails: 0 }, history: [{ at: 1, ok: true, from: 'drill' }], createdAt: 1,
+  })
+  // One choice the line replaces, one it agrees with
+  const had = [entry(keyAfter(4), 'g1f3', 'Nf3', 'manual'), entry(keyAfter(6), 'f4e5', 'fxe5', 'engine')]
+  const file = (data) => ({ name: 'b.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(data)) })
+  const old = { app: 'opening-trainer', version: 1, settings: { version: 2 }, games: [], entries: had }
+  const nav = (n) => page.getByRole('navigation').getByRole('button', { name: n, exact: true }).click()
+  const save = async () => {
+    await nav('Settings')
+    const [d] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Download backup' }).click()])
+    return JSON.parse(readFileSync(await d.path(), 'utf8'))
+  }
+  const restore = async (data) => {
+    await nav('Settings')
+    await page.locator('input[accept="application/json"]').setInputFiles(file(data))
+    await page.getByRole('button', { name: 'Replace' }).or(page.getByText('Backup restored')).first().waitFor()
+    const replace = page.getByRole('button', { name: 'Replace' })
+    if (await replace.count()) await replace.click()
+    await page.getByText('Backup restored').waitFor()
+  }
+  const sorted = (b) => JSON.stringify([...b.entries].sort((x, y) => (x.id < y.id ? -1 : 1)))
+  try {
+    await page.route('https://api.chess.com/**', (r) => r.abort())
+    await page.route('https://explorer.lichess**', (r) => r.abort())
+    await page.goto(server.resolvedUrls.local[0])
+    await restore(old)
+    const start = await save()
+    check(start.entries.length === 2 && start.lines.length === 0, 'a backup from before lines existed still restores')
+
+    await nav('Repertoire')
+    await page.getByRole('button', { name: 'Build my lines' }).click()
+    await page.getByRole('button', { name: 'Choose an opening' }).click()
+    await page.getByRole('button', { name: /^Vienna Game/ }).click()
+    for (const m of movesOf(A).slice(3)) {
+      for (const q of [m.from, m.to]) await page.locator(`[data-square="${q}"]`).click()
+      await page.locator(`[data-square="${m.to}"] [data-piece="${m.color}${m.piece.toUpperCase()}"]`).waitFor()
+    }
+    await page.getByRole('button', { name: 'Save line' }).click()
+    await page.getByText('Line saved').waitFor()
+    const built = await save()
+    const at = (b, n) => b.entries.find((e) => e.key === keyAfter(n))
+    check(at(built, 4).san === 'f4' && at(built, 4).accepted.includes('g1f3') && at(built, 6).history.length === 1, 'the line takes over, and a move it agrees with keeps its progress')
+    check(built.lines.length === 1 && built.lines[0].opening === 'Vienna Game', 'a backup includes your lines')
+
+    await nav('Repertoire')
+    await page.getByRole('button', { name: 'My lines' }).first().click()
+    await page.getByRole('button', { name: /^Remove/ }).click()
+    await page.getByText('Line removed').waitFor()
+    await page.waitForTimeout(400)
+    check(sorted(await save()) === sorted(start), 'removing it puts back exactly what you had')
+
+    await restore(built)
+    await nav('Repertoire')
+    await page.getByRole('button', { name: 'My lines' }).first().click()
+    check((await page.getByRole('region', { name: 'Vienna Game as White' }).locator('li').count()) === 1, 'and restoring the backup brings the line back')
+    await context.close()
+  } catch (e) {
+    console.error('data', String(e), '\nOn screen:\n' + (await page.locator('main').innerText().catch(() => '')).slice(0, 700))
+    process.exitCode = 1
+  }
+}
+
+await Promise.all([keeps(), run('phone', { ...devices['iPhone 13'] }), run('wide', { viewport: { width: 1200, height: 860 } })])
+await browser.close()
+await server.close()

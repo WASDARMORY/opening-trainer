@@ -4,8 +4,10 @@ import { nameOpening, play, START, turnOf } from '../core/position'
 import type { Color } from '../core/types'
 import { store, useStore } from '../services/store'
 import type { Spot } from './App'
+import { useLayer } from './back'
 import { Board } from './Board'
 import { Icon, IconButton } from './Icon'
+import { Lines } from './Lines'
 import { listPicked, OpeningPicker } from './Openings'
 import { Choice, focus, OddsTable, OpeningName, pct, plural, Switch } from './parts'
 import { Sheet } from './Sheet'
@@ -14,6 +16,17 @@ import { useWalk, WalkBar } from './Walk'
 const fenKey = (sans: string[]) => sans.reduce((key, san) => play(key, san)?.key ?? key, START)
 
 export function Repertoire({ start }: { start: Spot }) {
+  const [building, setBuilding] = useState(false)
+  const layer = useLayer(() => setBuilding(false))
+  const build = () => {
+    layer.enter()
+    setBuilding(true)
+    scrollTo({ top: 0 })
+  }
+  return building ? <Lines back={layer.leave} /> : <Explore start={start} build={build} />
+}
+
+function Explore({ start, build }: { start: Spot; build: () => void }) {
   const s = useStore()
   const { autoReply, evalBar, lineMoves } = s.settings.drill
   const [color, setColor] = useState<Color>(start.color)
@@ -40,6 +53,8 @@ export function Repertoire({ start }: { start: Spot }) {
   const entry = s.entry(color, key)
   const mistakes = s.model(color).corrections.get(key)?.mistakes ?? []
   const open = yours && peek === key
+  /** Moves your lines set here. They change with the lines, not on this screen. */
+  const set = s.setMoves(color, key)
 
   // Look up public games as you browse opponent positions.
   const wantPublic = !yours && s.settings.drill.publicGames
@@ -68,7 +83,9 @@ export function Repertoire({ start }: { start: Spot }) {
     ]).then(([next]) => {
       if (!current) return
       setAwaiting(false)
-      if (next) add(next.uci, false)
+      if (!next) return
+      store.replied(color, key, next.uci)
+      add(next.uci, false)
     })
     return () => {
       current = false
@@ -111,7 +128,7 @@ export function Repertoire({ start }: { start: Spot }) {
     void s.removeMove(color, at)
   }
   /** Marks the move drills use here. Your own choice is a button that takes it back. */
-  const tag = entry && (entry.source === 'manual' ? (
+  const tag = entry && !set.length && (entry.source === 'manual' ? (
     <button className="quiet chosen" aria-label={`Chosen: ${entry.san}. Remove`} onClick={() => unpick(key, entry.san)}>
       Chosen <Icon name="close" />
     </button>
@@ -122,6 +139,8 @@ export function Repertoire({ start }: { start: Spot }) {
     </span>
   ))
 
+  const inLine = <span className="tag known">Your line</span>
+
   const moves = [...(node?.moves.values() ?? [])].sort((a, b) => b.games - a.games)
   // On your turn these are the replies your opponent had a move ago.
   const asked = yours ? at - 1 : at
@@ -131,13 +150,17 @@ export function Repertoire({ start }: { start: Spot }) {
   const record = mine === undefined ? undefined : s.entry(color, keys[mine])
   const slip = mine === undefined ? undefined : s.model(color).corrections.get(keys[mine])?.mistakes.find((m) => m.mistake.uci === ucis[mine])
   const played = mine === undefined ? '' : sans[mine]
+  /** Whether a move of yours is the one on record, or in one of your lines. */
+  const right = (i: number) => s.entry(color, keys[i])?.uci === ucis[i] || s.setMoves(color, keys[i]).some((m) => m.uci === ucis[i])
+  const hit = mine !== undefined && right(mine)
 
   // With nothing known to come, the line is as good as over, though you can still pick a reply.
   const stuck = !yours && !over && !odds.length && !awaiting
-  const answers = ucis.slice(0, at).flatMap((uci, i) => {
-    const known = turnOf(keys[i]) === color && s.entry(color, keys[i])
-    return known ? [known.uci === uci] : []
-  })
+  const answers = ucis.slice(0, at).flatMap((_, i) => (turnOf(keys[i]) === color && s.entry(color, keys[i]) ? [right(i)] : []))
+  /** Moves to play here that your games don't have. */
+  const extra = [...new Map([...(entry ? [entry] : []), ...set].map((m) => [m.uci, m.san]))].filter(([uci]) => !node?.moves.has(uci))
+
+  const buildButton = <button onClick={build}>{s.lines.length ? 'My lines' : 'Build my lines'}</button>
 
   return (
     <>
@@ -173,20 +196,24 @@ export function Repertoire({ start }: { start: Spot }) {
           </div>
           {warning && <p className="notice">{warning}</p>}
           {record && (
-            <p className={`verdict small ${record.uci === ucis[mine!] ? 'good' : slip ? 'bad' : 'plain-told'}`}>
-              {record.uci === ucis[mine!] ? `${played} is your go-to move`
+            <p className={`verdict small ${hit ? 'good' : slip ? 'bad' : 'plain-told'}`}>
+              {hit ? (record.uci === ucis[mine!] ? `${played} is your go-to move` : `${played} is in your lines`)
                 : slip ? `${played} costs about ${Math.round(slip.mistake.loss)}% win chance. Your go-to move is ${record.san}`
                 : `You played ${played}. Your go-to move is ${record.san}`}
             </p>
           )}
           {yours && !open && (moves.length > 0 || entry) && (
-            <div className="row"><button onClick={() => setPeek(key)}>Show my moves</button></div>
+            <div className="row">
+              <button onClick={() => setPeek(key)}>Show my moves</button>
+              {!at && buildButton}
+            </div>
           )}
+          {!at && (open || !yours || (!moves.length && !entry)) && <div className="row">{buildButton}</div>}
           {(open || (yours && !moves.length && !entry)) && (
             <ul className="plain choices">
-              {entry && !node?.moves.has(entry.uci) && (
-                <li className="on"><button className="link" onClick={() => add(entry.uci, true)}>{entry.san}</button>{tag}</li>
-              )}
+              {extra.map(([uci, san]) => (
+                <li key={uci} className="on"><button className="link" onClick={() => add(uci, true)}>{san}</button>{set.length ? inLine : tag}</li>
+              ))}
               {moves.map((m) => {
                 const bad = mistakes.find((x) => x.mistake.uci === m.uci)
                 return (
@@ -194,7 +221,7 @@ export function Repertoire({ start }: { start: Spot }) {
                     <button className="link" onClick={() => add(m.uci, true)}>{m.san}</button>
                     <span className="muted small">{plural(m.games, 'game')}</span>
                     {bad && <span className="tag missed">−{Math.round(bad.mistake.loss)}%</span>}
-                    {entry?.uci === m.uci
+                    {set.length ? set.some((x) => x.uci === m.uci) && inLine : entry?.uci === m.uci
                       ? tag
                       : <button className="quiet" aria-label={`Choose ${m.san}`} onClick={() => void choose(key, m.uci)}>Choose</button>}
                   </li>
@@ -209,7 +236,7 @@ export function Repertoire({ start }: { start: Spot }) {
               <OddsTable odds={odds} played={yours ? ucis[at - 1] : undefined} onPick={yours ? undefined : (u) => add(u, false)} />
             </div>
           ) : !yours && <p className="muted">No games go further.</p>}
-          {mine !== undefined && record?.uci !== ucis[mine] && !s.isHabit(color, keys[mine], ucis[mine]) && (
+          {mine !== undefined && record?.uci !== ucis[mine] && !s.setMoves(color, keys[mine]).length && !s.isHabit(color, keys[mine], ucis[mine]) && (
             <button onClick={() => void choose(keys[mine], ucis[mine])}>Choose {walk.sans[mine]} as my go-to move</button>
           )}
           {mine !== undefined && !yours && record?.uci === ucis[mine] && s.canRemove(record) && (

@@ -29,7 +29,8 @@ const built = new Date(`${__VERSION__.slice(0, 16).replace(' ', 'T')}Z`)
 const reveal = (e: HTMLElement | null) => e?.scrollIntoView({ block: 'nearest' })
 
 const drillsIn = (entries: Entry[]) => entries.reduce((n, e) => n + e.history.filter((h) => h.from === 'drill').length, 0)
-const contents = (games: number, drills: number) => `${plural(games, 'game')} and ${plural(drills, 'drill')}`
+const contents = (games: number, drills: number, lines: number) =>
+  lines ? `${plural(games, 'game')}, ${plural(drills, 'drill')} and ${plural(lines, 'line')}` : `${plural(games, 'game')} and ${plural(drills, 'drill')}`
 
 export function SettingsView() {
   const s = useStore()
@@ -62,7 +63,7 @@ export function SettingsView() {
     try {
       const found = s.openBackup(await file.text())
       // Nothing to lose yet, so no need to ask.
-      if (s.games.size) setBackup(found)
+      if (s.games.size || s.lines.length) setBackup(found)
       else await restore(found)
     } catch (e) {
       setMessage((e as Error).message)
@@ -124,7 +125,7 @@ export function SettingsView() {
         {backup && (
           <div className="notice asks" ref={reveal}>
             <span>
-              This backup has {contents(backup.games.length, drillsIn(backup.entries))}. It replaces the {contents(s.games.size, drillsIn([...s.entries.values()]))} here now.
+              This backup has {contents(backup.games.length, drillsIn(backup.entries), backup.lines?.length ?? 0)}. It replaces the {contents(s.games.size, drillsIn([...s.entries.values()]), s.lines.length)} here now.
             </span>
             <button onClick={() => void restore(backup)}>Replace</button>
             <button onClick={() => setBackup(null)}>Keep mine</button>

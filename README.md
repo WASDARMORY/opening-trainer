@@ -36,6 +36,10 @@ at the first mistake, so once you fix it, the next one further on gets found.
 **Choosing the move to learn.** Among moves within 2 points of the best: one you already
 play, then the one master players choose most, then Stockfish's favorite. You can override any of them on the **Repertoire** page.
 
+**Building lines.** *My lines*, on the **Repertoire** page, lets you pick an opening and play both
+sides from there to move 6. Your moves become the answers in drills and your opponent's become
+the replies you get; the opening's own moves are not set. Removing a line puts back what it replaced.
+
 **Positions, not move orders.** Everything is stored by position, so transpositions share
 one answer.
 
