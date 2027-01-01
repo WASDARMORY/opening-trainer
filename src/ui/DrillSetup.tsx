@@ -1,10 +1,9 @@
 import { groupLines } from '../core/lines'
 import { inScope, todaysItems } from '../core/model'
-import { numbered } from '../core/position'
 import { useStore } from '../services/store'
 import type { Spot } from './App'
 import { DrillPanel } from './DrillPanel'
-import { Icon } from './Icon'
+import { LineTiles } from './LineTiles'
 import { NothingYet } from './NothingYet'
 import { plural } from './parts'
 
@@ -13,7 +12,7 @@ export function DrillSetup({ mode, start, practice, importGames }: {
   mode: 'review' | 'line'
   /** Pass true to carry on past what is due today. */
   start: (ahead?: boolean) => void
-  practice: (from: Spot) => void
+  practice: (from: Spot[]) => void
   importGames: () => void
 }) {
   const s = useStore()
@@ -46,15 +45,7 @@ export function DrillSetup({ mode, start, practice, importGames }: {
       {groups.length > 0 && (
         <section className="panel" aria-label="My lines">
           <h2>My lines</h2>
-          <div className="menu">
-            {groups.map((g) => (
-              <button key={g.color + g.lead.join()} className="tile-button" onClick={() => practice({ color: g.color, sans: g.lead })}>
-                <span><strong>{g.opening}</strong><span className="muted small">{[`As ${g.color === 'w' ? 'White' : 'Black'}`, numbered(g.lead, 0)].filter(Boolean).join(' · ')}</span></span>
-                <span className="muted small">{plural(g.lines.length, 'line')}</span>
-                <Icon name="forward" />
-              </button>
-            ))}
-          </div>
+          <LineTiles groups={groups} practice={practice} mix />
         </section>
       )}
       <section className="panel" aria-label="Options"><DrillPanel mode={mode} /></section>

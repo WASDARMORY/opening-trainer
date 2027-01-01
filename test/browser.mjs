@@ -76,6 +76,10 @@ try {
     if (phone) await bar.getByRole('button', { name: 'Home' }).click()
     await page.getByRole('button', { name: 'Settings' }).click()
   }
+  const browse = async () => {
+    await tab('Repertoire')
+    await page.getByRole('button', { name: 'Browse moves on the board' }).click()
+  }
   const square = (s) => page.locator(`[data-square="${s}"]`)
   const move = async (from, to) => { for (const s of [from, to]) await (phone ? square(s).tap() : square(s).click()) }
 
@@ -493,7 +497,7 @@ try {
   check((await page.getByRole('button', { name: /^(Start|Practice more)$/ }).count()) === 0, 'there is nothing to start when no mistake matches')
   await as('White', /^Italian Game/).click()
   await as('White', /^Caro-Kann Defense/).click()
-  await tab('Repertoire')
+  await browse()
   await page.getByText('Playing Caro-Kann Defense').waitFor()
   await move('e2', 'e4')
   await has('c6', 'bP')
@@ -508,14 +512,14 @@ try {
   await has('c5', 'bP')
   check(true, 'the repertoire heads for it too')
   await page.reload()
-  await tab('Repertoire')
+  await browse()
   check(await page.getByText('Playing Sicilian Defense').isVisible(), 'picked openings are remembered')
   await pickOpenings('Openings to play', () => page.getByRole('button', { name: 'Play all' }).click())
   await page.getByText('Choose your go-to moves').waitFor()
   check((await page.locator('.icon-button.filtered').count()) === 0, 'and can be cleared at once')
 
   // Repertoire, and data surviving a reload
-  await tab('Repertoire')
+  await browse()
   await move('e2', 'e4')
   await page.getByText('Your move', { exact: true }).first().waitFor()
   check((await page.locator('[data-square$="7"] [data-piece="bP"]').count()) < 8, 'the opponent answers by itself in the repertoire')
@@ -926,6 +930,7 @@ try {
   await app.setOffline(true)
   await offline.reload()
   await offline.getByRole('navigation').getByRole('button', { name: 'Repertoire' }).click()
+  await offline.getByRole('button', { name: 'Browse moves on the board' }).click()
   await offline.locator('.eval b').waitFor({ timeout: 12_000 })
   check(true, 'opens offline with Stockfish working')
 

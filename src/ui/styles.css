@@ -247,6 +247,7 @@ th:last-child, td:last-child { padding-right: 0; }
 .chosen .icon { width: 16px; height: 16px; }
 .suggested { display: inline-flex; align-items: center; gap: 4px; }
 .suggested .icon-button { border: 0; background: none; color: var(--muted); }
+.row.even button { flex: 1; min-height: 52px; }
 .row.save-line { flex-wrap: nowrap; align-items: center; }
 .save-line button { white-space: nowrap; flex-shrink: 0; }
 .choices .built { flex: 1; padding-block: 10px; line-height: 1.45; text-decoration: none; }

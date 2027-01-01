@@ -17,7 +17,7 @@ import { Sheet } from './Sheet'
 export type Mode = 'fix' | 'review' | 'line'
 
 /** A drill under way. "Last games" has a start of its own, so it is not one of these. */
-type Running = { review: true; ahead: boolean } | { line: true; built: Spot | null }
+type Running = { review: true; ahead: boolean } | { line: true; built: Spot[] | null }
 
 export function Drill({ start, importGames }: { start: Mode; importGames: () => void }) {
   const s = useStore()
@@ -77,7 +77,7 @@ export function Drill({ start, importGames }: { start: Mode; importGames: () => 
         <ReviewDrill importGames={importGames} playOn={playOn} away={!!from} startAhead={running.ahead} playLine={() => { setMode('line'); runLayer.leave() }} />
       )}
       {running && 'line' in running && <LineDrill from={running.built} back={runLayer.leave} built={!!running.built} />}
-      {from && <LineDrill key={from.color + from.sans.join()} from={from} back={back} />}
+      {from && <LineDrill key={from.color + from.sans.join()} from={[from]} back={back} />}
       {options && (
         <Sheet title="Drill options" close={() => setOptions(false)}><DrillPanel mode={panel} /></Sheet>
       )}
