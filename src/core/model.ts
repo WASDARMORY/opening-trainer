@@ -232,9 +232,17 @@ export function listItems(model: Model, entries: EntryLookup, reach: Map<string,
   return items.sort((a, b) => b.priority - a.priority)
 }
 
+/**
+ * The openings a mistake belongs to: the one it was made in, and those its games went
+ * on to become. A slip on move 2 can be a King's Pawn Game and later an Italian Game.
+ */
+export const openingsOf = ({ correction }: Pick<Item, 'correction'>): string[] => [
+  ...new Set([correction.opening, ...correction.mistakes.flatMap((m) => m.games.map((g) => g.opening))].map(familyOf)),
+]
+
 export const inScope = (i: Item, s: DrillSettings) =>
   (s.color === 'both' || i.entry.color === s.color) &&
-  (!s.family || familyOf(i.correction.opening) === s.family)
+  (!s.family || openingsOf(i).includes(s.family))
 
 /** Drill weight for each position, as shares that add up to 1. */
 export function reviewWeights(items: Item[], s: DrillSettings, threshold: number): number[] {

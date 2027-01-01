@@ -449,6 +449,21 @@ try {
   await page.getByText('Show as a table').click()
   check((await page.locator('details tbody tr').count()) === (await page.locator('.col').count()), 'chart has a matching table')
 
+  // Every opening in the table with mistakes leads to exactly those
+  const openings = page.locator('table', { hasText: 'Opening' }).last().locator('tbody tr')
+  const linked = await openings.locator('button').count()
+  for (let i = 0; i < linked; i++) {
+    const row = openings.filter({ has: page.locator('button') }).nth(i)
+    const [name, played, rate] = [await row.locator('button').innerText(), Number(await row.locator('td').nth(1).innerText()), parseInt(await row.locator('td').nth(3).innerText())]
+    await row.locator('button').click()
+    await rows.first().waitFor()
+    const shown = (await rows.allInnerTexts()).reduce((n, t) => n + Number(/(\d+) games?/.exec(t)[1]), 0)
+    check((await page.getByLabel('Opening', { exact: true }).inputValue()) === name && shown >= Math.round((played * rate) / 100), `${name}: ${rate}% of ${played} leads to ${shown} in the list`)
+    await page.goBack()
+    await page.getByRole('heading', { name: 'By opening' }).waitFor()
+  }
+  check(linked > 1, 'openings with mistakes can be tapped')
+
   // PGN files
   await tab('Games')
   await page.getByRole('button', { name: 'Import options' }).click()

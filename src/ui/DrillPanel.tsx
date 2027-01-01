@@ -1,4 +1,4 @@
-import { familyOf } from '../core/position'
+import { openingsOf } from '../core/model'
 import type { Factors } from '../core/types'
 import { useStore } from '../services/store'
 import { Choice, More, Switch } from './parts'
@@ -11,7 +11,7 @@ export function DrillPanel({ mode }: { mode: Mode }) {
   const d = s.settings.drill
   const f = d[mode]
   const set = (patch: Partial<Factors>) => void s.saveDrill({ [mode]: { ...f, ...patch } })
-  const families = [...new Set(s.items().map((i) => familyOf(i.correction.opening)))].sort()
+  const families = [...new Set(s.items().flatMap(openingsOf))].sort()
   const none = !f.frequency && !f.cost && !f.weakness
 
   return (

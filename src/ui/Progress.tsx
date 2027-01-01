@@ -9,7 +9,7 @@ const RECENT = 20
 const WEEK = 7 * 86_400_000
 const STATUSES: Status[] = ['known', 'learning', 'new', 'missed', 'forgotten']
 
-export function Progress() {
+export function Progress({ see }: { see: (color: Color, family: string) => void }) {
   const s = useStore()
   const [color, setColor] = useState<Color | 'both'>('both')
   const [all, setAll] = useState(false)
@@ -104,7 +104,7 @@ export function Progress() {
               <tbody>
                 {(all ? openings : openings.slice(0, 8)).map((o) => (
                   <tr key={o.color + o.family}>
-                    <td>{o.family} <small className="side-note">as {o.color === 'w' ? 'White' : 'Black'}</small></td>
+                    <td>{o.mistakeRate > 0 ? <button className="link" onClick={() => see(o.color, o.family)}>{o.family}</button> : o.family} <small className="side-note">as {o.color === 'w' ? 'White' : 'Black'}</small></td>
                     <td className="num">{o.games}</td>
                     <td className="num">{pct(o.score)}</td>
                     <td className="num">{pct(o.mistakeRate)}</td>

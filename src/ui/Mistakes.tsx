@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
-import type { Item } from '../core/model'
-import { familyOf, numbered, START } from '../core/position'
+import { openingsOf, type Item } from '../core/model'
+import { numbered, START } from '../core/position'
 import { purpose } from '../core/purpose'
 import type { Color } from '../core/types'
 import { useStore } from '../services/store'
@@ -14,20 +14,22 @@ import { LineMoves, MoreWhy, ownLine, useWalk, useWhy, WalkBar, Why } from './Wa
 interface Props {
   /** A position to open at once, for someone coming from the list of games. */
   start: string
+  /** An opening to show only the mistakes of. */
+  only: { color: Color; family: string } | null
   back: () => void
   open: (spot: Spot) => void
 }
 
-export function Mistakes({ start, back, open }: Props) {
+export function Mistakes({ start, only, back, open }: Props) {
   const s = useStore()
-  const [color, setColor] = useState<Color | 'both'>('both')
-  const [family, setFamily] = useState('')
+  const [color, setColor] = useState<Color | 'both'>(only?.color ?? 'both')
+  const [family, setFamily] = useState(only?.family ?? '')
   const phone = usePhone()
   const [picked, setPicked] = useState<string | null>(start || null)
   const layer = useLayer(() => setPicked(null))
   const all = s.items().filter((i) => color === 'both' || i.entry.color === color)
-  const families = [...new Set(all.map((i) => familyOf(i.correction.opening)))].sort()
-  const items = all.filter((i) => !family || familyOf(i.correction.opening) === family)
+  const families = [...new Set(all.flatMap(openingsOf))].sort()
+  const items = all.filter((i) => !family || openingsOf(i).includes(family))
   const item = items.find((i) => i.entry.id === picked) ?? (phone ? undefined : items[0])
 
   if (!s.items().length)

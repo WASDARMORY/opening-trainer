@@ -27,8 +27,10 @@ interface View {
   spot: Spot
   /** A mistake opened from the list of games. */
   seen: string
+  /** An opening picked on the progress page. */
+  only: { color: Color; family: string } | null
 }
-const HOME: View = { tab: 'Home', mode: 'review', spot: { color: 'w', sans: [] }, seen: '' }
+const HOME: View = { tab: 'Home', mode: 'review', spot: { color: 'w', sans: [] }, seen: '', only: null }
 
 const RESYNC_AFTER = 10 * 60_000
 
@@ -41,7 +43,7 @@ function refresh() {
 
 export function App() {
   const s = useStore()
-  const [{ tab, mode, spot, seen }, setView] = useState(HOME)
+  const [{ tab, mode, spot, seen, only }, setView] = useState(HOME)
   const [broken, setBroken] = useState(false)
 
   useEffect(() => {
@@ -133,9 +135,9 @@ export function App() {
       <main className="page">
         {tab === 'Home' && <Home go={go} drill={(m) => go('Drill', { mode: m })} />}
         {tab === 'Drill' && <Drill start={mode} goToGames={() => go('Games')} />}
-        {tab === 'Mistakes' && <Mistakes key={seen} start={seen} back={() => history.back()} open={open} />}
+        {tab === 'Mistakes' && <Mistakes key={seen + (only ? only.color + only.family : '')} start={seen} only={only} back={() => history.back()} open={open} />}
         {tab === 'Repertoire' && <Repertoire key={spot.color + spot.sans.join()} start={spot} />}
-        {tab === 'Progress' && <Progress />}
+        {tab === 'Progress' && <Progress see={(color, family) => go('Mistakes', { only: { color, family } })} />}
         {tab === 'Games' && <Games see={see} />}
         {tab === 'Settings' && <SettingsView />}
       </main>
