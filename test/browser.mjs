@@ -525,6 +525,8 @@ try {
   await user.fill('nobody')
   await page.getByRole('button', { name: 'Replace my games' }).click()
   await page.getByText('no player with that username').waitFor()
+  const [strip, cross] = [await page.locator('.notice.bad').boundingBox(), await page.getByRole('button', { name: 'Dismiss' }).boundingBox()]
+  check(strip.x + strip.width - cross.x - cross.width <= 21, 'a message closes from its far edge')
   await page.getByRole('button', { name: 'Dismiss' }).click()
   check(await page.getByText('tester', { exact: true }).isVisible(), 'a mistyped username keeps your games')
   await page.getByRole('button', { name: 'Import options' }).click()
