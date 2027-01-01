@@ -333,7 +333,7 @@ try {
   await move('e8', 'e7')
   await page.getByText('win chance').waitFor({ timeout: 20_000 })
   await solve()
-  await page.getByText('Reached move 6').waitFor({ timeout: 20_000 })
+  await page.getByText('Line finished').waitFor({ timeout: 20_000 })
   const misses = page.locator('.choices li')
   check((await misses.count()) === 1 && /6\.\.\. Ke7\s+\S+/.test(await misses.first().innerText()), `a finished line lists what you missed: ${(await misses.first().innerText()).replace(/\s+/g, ' ')}`)
   await shot('line-over')
@@ -345,7 +345,7 @@ try {
   await page.getByText('Your move', { exact: true }).waitFor()
   check((await lead()).startsWith(played), 'trying again goes back to just before the mistake')
   await move('c7', 'c6')
-  await page.getByText('Reached move 6').waitFor({ timeout: 20_000 })
+  await page.getByText('Line finished').waitFor({ timeout: 20_000 })
   check((await misses.count()) === 0, 'practice lines stop at move 6, and a move you got right is no longer listed')
   await shot('play-on')
   // On a phone by swiping back, which has to do the same as the button
@@ -400,7 +400,7 @@ try {
   o = await odds()
   check(asked.lichess > 0 && o.e6 > 0, `blended with public games: ${JSON.stringify(o)}`)
   await options(() => own.click())
-  await page.getByRole('button', { name: /Restart|New line/ }).click()
+  await page.getByRole('button', { name: /Restart|Next line/ }).click()
   await page.getByText('Play your first move').waitFor()
   await move('e2', 'e4')
   await page.getByText('Your move').waitFor()
@@ -412,7 +412,7 @@ try {
     await page.getByRole('button', { name: 'Black', exact: true }).click()
     await own.click()
   })
-  await page.getByRole('button', { name: /Restart|New line/ }).click()
+  await page.getByRole('button', { name: /Restart|Next line/ }).click()
   await has('e4', 'wP')
   check(true, 'opponent opens when you have Black')
 
@@ -431,6 +431,28 @@ try {
   check(toggle.width === 38 && toggle.height === 22, `switches keep their shape (${toggle.width}x${toggle.height})`)
   check((await page.locator('.odds tbody tr').count()) > 0 && (await page.locator('.odds tr.on').count()) === 1 && (await page.getByText('Replies to e4').isVisible()), "the opponent's statistics stay, with the reply marked")
   await shot('repertoire-hidden')
+  // A line ends after six of your moves, and the next one is a tap away
+  for (let n = 1; n < 6; n++) {
+    await page.getByText('Your move', { exact: true }).first().waitFor()
+    const chess = new Chess()
+    // Pieces only, read from the board: any legal move will do
+    const fen = await page.evaluate(() => [...'87654321'].map((r) => [...'abcdefgh'].map((f) => { const p = document.querySelector(`[data-square="${f + r}"] [data-piece]`)?.dataset.piece; return p ? (p[0] === 'w' ? p[1] : p[1].toLowerCase()) : '1' }).join('').replace(/1+/g, (x) => x.length)).join('/'))
+    chess.load(`${fen} w - - 0 1`)
+    const m = chess.moves({ verbose: true }).find((x) => !x.captured && !x.promotion && 'pn'.includes(x.piece))
+    await move(m.from, m.to)
+    await page.locator(`[data-square="${m.to}"] [data-piece^="w"]`).waitFor()
+    if (await page.getByText('Line finished').count()) break
+  }
+  await page.getByText('Line finished').waitFor()
+  check((await page.getByText('Your move', { exact: true }).count()) === 0, 'a line in the repertoire ends')
+  await shot('repertoire-over')
+  const nextLine = await page.getByRole('button', { name: 'Next line' }).boundingBox()
+  check(!phone || nextLine.y + nextLine.height <= (await page.locator('.top').boundingBox()).y, 'Next line is in reach without scrolling')
+  await page.getByRole('button', { name: 'Next line' }).click()
+  await has('e2', 'wP')
+  check((await page.locator('[data-piece]').count()) === 32 && (await page.getByText('Starting position').isVisible()), 'and the next one starts from the beginning')
+  await move('e2', 'e4')
+  await page.getByText('Your move', { exact: true }).first().waitFor()
   // Choosing a move, then taking it back without choosing another
   await page.getByRole('button', { name: 'Reset to the position' }).click()
   check(!(await given())[0], 'and are hidden again when you start the line over')

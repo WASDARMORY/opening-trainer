@@ -6,7 +6,7 @@ import { store, useStore } from '../services/store'
 import type { Spot } from './App'
 import { Board } from './Board'
 import { Icon, IconButton } from './Icon'
-import { Choice, OddsTable, OpeningName, pct, plural, Switch } from './parts'
+import { Choice, focus, OddsTable, OpeningName, pct, plural, Switch } from './parts'
 import { useWalk, WalkBar } from './Walk'
 
 const fenKey = (sans: string[]) => sans.reduce((key, san) => play(key, san)?.key ?? key, START)
@@ -32,8 +32,8 @@ export function Repertoire({ start }: { start: Spot }) {
   const { at, keys, ucis } = walk
   const key = keys[at]
   const yours = turnOf(key) === color
-  /** The opponent stops answering once your line is as long as you practice. */
-  const complete = Math.ceil(at / 2) >= lineMoves
+  /** A line ends with your last move, once it is as long as you practice. */
+  const over = !yours && Math.ceil(at / 2) >= lineMoves
   const node = s.model(color).nodes.get(key)
   const entry = s.entry(color, key)
   const mistakes = s.model(color).corrections.get(key)?.mistakes ?? []
@@ -53,12 +53,12 @@ export function Repertoire({ start }: { start: Spot }) {
     walk.go(at + 1, true)
     setPeek('')
     setWarning('')
-    setAwaiting(mine)
+    setAwaiting(mine && Math.ceil((at + 1) / 2) < lineMoves)
   }
 
   // The opponent answers by itself.
   useEffect(() => {
-    if (!awaiting || !autoReply || yours || complete) return
+    if (!awaiting || !autoReply || yours || over) return
     let current = true
     void Promise.all([
       store.reply(color, key).catch(() => null),
@@ -73,7 +73,7 @@ export function Repertoire({ start }: { start: Spot }) {
     }
     // Only a new position or setting should start this again.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [awaiting, autoReply, yours, complete, key, color])
+  }, [awaiting, autoReply, yours, over, key, color])
 
   const restart = (c: Color) => {
     setColor(c)
@@ -82,6 +82,7 @@ export function Repertoire({ start }: { start: Spot }) {
     setPeek('')
     setWarning('')
     setAwaiting(c === 'b')
+    scrollTo({ top: 0 })
   }
   const choose = async (at: string, uci: string) => {
     setWarning('')
@@ -118,6 +119,13 @@ export function Repertoire({ start }: { start: Spot }) {
   const slip = mine === undefined ? undefined : s.model(color).corrections.get(keys[mine])?.mistakes.find((m) => m.mistake.uci === ucis[mine])
   const played = mine === undefined ? '' : sans[mine]
 
+  // With nothing known to come, the line is as good as over, though you can still pick a reply.
+  const stuck = !yours && !over && !odds.length && !awaiting
+  const answers = ucis.slice(0, at).flatMap((uci, i) => {
+    const known = turnOf(keys[i]) === color && s.entry(color, keys[i])
+    return known ? [known.uci === uci] : []
+  })
+
   return (
     <>
       <div className="bar-row">
@@ -126,11 +134,20 @@ export function Repertoire({ start }: { start: Spot }) {
       </div>
       <div className="split">
         <div className="stage">
-          <Board position={key} color={color} last={ucis[at - 1]} onMove={(u) => add(u, yours)}
+          <Board position={key} color={color} last={ucis[at - 1]} onMove={over ? undefined : (u) => add(u, yours)}
             evalAt={evalBar ? key : null} arrows={entry && open ? [{ uci: entry.uci, tone: 'good' }] : []} />
-          <WalkBar walk={walk}>{said.key === key ? said.text : yours ? 'Your move' : complete ? `Reached move ${lineMoves}` : awaiting && autoReply ? 'Opponent to move…' : 'Pick a reply'}</WalkBar>
+          <WalkBar walk={walk}>{said.key === key ? said.text : yours ? 'Your move' : over ? '' : awaiting && autoReply ? 'Opponent to move…' : 'Pick a reply'}</WalkBar>
         </div>
         <section className="panel">
+          {(over || stuck) && (
+            <>
+              <p className="verdict good">
+                <strong>Line finished</strong>
+                {answers.length > 0 && <span>{answers.filter(Boolean).length} of {plural(answers.length, 'go-to move')}</span>}
+              </p>
+              <div className="row"><button className="primary" ref={focus} onClick={() => restart(color)}>Next line</button></div>
+            </>
+          )}
           <div>
             <OpeningName name={at ? nameOpening(keys.slice(0, at + 1)).opening : 'Starting position'} />
             <p className="muted small">
@@ -170,7 +187,7 @@ export function Repertoire({ start }: { start: Spot }) {
               })}
               {!moves.length && !entry && <li className="muted">New to you. Play any move.</li>}
             </ul>
-          ) : odds.length ? (
+          ) : over ? null : odds.length ? (
             <div>
               {yours && <p className="muted small">{at > 1 ? `Replies to ${sans[at - 2]}` : "Opponent's first moves"}</p>}
               <OddsTable odds={odds} played={yours ? ucis[at - 1] : undefined} onPick={yours ? undefined : (u) => add(u, false)} />

@@ -99,7 +99,7 @@ export function LineDrill({ from, back }: { from: Spot | null; back: () => void 
     const id = ++run.current
     void (async () => {
       const { drill } = store.settings
-      if (Math.ceil(ply / 2) >= drill.lineMoves) return setOver(`Reached move ${drill.lineMoves}`)
+      if (Math.ceil(ply / 2) >= drill.lineMoves) return setOver('Line finished')
       const [next] = await Promise.all([
         store.reply(line.color, key, drill.family).catch(() => null),
         new Promise((r) => setTimeout(r, THINK)),
@@ -181,7 +181,7 @@ export function LineDrill({ from, back }: { from: Spot | null; back: () => void 
         {!wrong && (over || ply > 0) && (
           <div className="row">
             {over && from && <button className="primary" ref={focus} onClick={back}>Back to drill</button>}
-            <button className={over && !from ? 'primary' : ''} onClick={start}>{over && !from ? 'New line' : 'Restart'}</button>
+            <button className={over && !from ? 'primary' : ''} onClick={start}>{over && !from ? 'Next line' : 'Restart'}</button>
           </div>
         )}
         {over && missed.length > 0 && (
