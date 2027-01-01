@@ -4,10 +4,8 @@ import { nameOpening, play, START, turnOf } from '../core/position'
 import type { Color } from '../core/types'
 import { store, useStore } from '../services/store'
 import type { Spot } from './App'
-import { useLayer } from './back'
 import { Board } from './Board'
 import { Icon, IconButton } from './Icon'
-import { Lines } from './Lines'
 import { listPicked, OpeningPicker } from './Openings'
 import { Choice, focus, OddsTable, OpeningName, pct, plural, Switch } from './parts'
 import { Sheet } from './Sheet'
@@ -15,18 +13,8 @@ import { useFlip, useWalk, WalkBar } from './Walk'
 
 const fenKey = (sans: string[]) => sans.reduce((key, san) => play(key, san)?.key ?? key, START)
 
-export function Repertoire({ start }: { start: Spot }) {
-  const [building, setBuilding] = useState(false)
-  const layer = useLayer(() => setBuilding(false))
-  const build = () => {
-    layer.enter()
-    setBuilding(true)
-    scrollTo({ top: 0 })
-  }
-  return building ? <Lines back={layer.leave} /> : <Explore start={start} build={build} />
-}
-
-function Explore({ start, build }: { start: Spot; build: () => void }) {
+/** Any position on the board, to see what you play there and change it. */
+export function Explore({ start, back }: { start: Spot; back: () => void }) {
   const s = useStore()
   const { autoReply, evalBar, lineMoves } = s.settings.drill
   const [color, setColor] = useState<Color>(start.color)
@@ -170,11 +158,10 @@ function Explore({ start, build }: { start: Spot; build: () => void }) {
   /** Moves to play here that your games don't have. */
   const extra = [...new Map([...(entry ? [entry] : []), ...set].map((m) => [m.uci, m.san]))].filter(([uci]) => !node?.moves.has(uci))
 
-  const buildButton = <button onClick={build}>{s.lines.length ? 'My lines' : 'Build my lines'}</button>
-
   return (
     <>
       <div className="bar-row">
+        <IconButton icon="back" label="My lines" onClick={back} />
         <Choice label="Color" value={color} options={[['w', 'White'], ['b', 'Black']]} set={restart} />
         <Switch label="Auto-reply" on={autoReply} set={(on) => void s.saveDrill({ autoReply: on })} />
         {s.games.size > 0 && <IconButton icon="options" label="Openings to play" className={s.settings.drill.openings.length ? 'filtered' : ''} onClick={() => setPicking(true)} />}
@@ -215,10 +202,8 @@ function Explore({ start, build }: { start: Spot; build: () => void }) {
           {yours && !open && (moves.length > 0 || entry) && (
             <div className="row">
               <button onClick={() => setPeek(key)}>Show my moves</button>
-              {!at && buildButton}
             </div>
           )}
-          {!at && (open || !yours || (!moves.length && !entry)) && <div className="row">{buildButton}</div>}
           {(open || (yours && !moves.length && !entry)) && (
             <ul className="plain choices">
               {extra.map(([uci, san]) => (

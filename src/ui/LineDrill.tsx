@@ -43,12 +43,18 @@ interface Missed {
 /** Time the opponent takes, so you can see your own move land first. */
 const THINK = 450
 
-/** A whole opening against realistic replies, from the start or from a given position. */
-export function LineDrill({ from, back, built }: { from: Spot | null; back: () => void; /** Practicing lines you built, one after another. */ built?: boolean }) {
+/** Openings in an order of their own, so that practicing them all doesn't always start the same. */
+const shuffled = (spots: Spot[]) => spots.map((spot) => ({ spot, at: Math.random() })).sort((a, b) => a.at - b.at).map((x) => x.spot)
+
+/** A whole opening against realistic replies, from the start or from given positions in turn. */
+export function LineDrill({ from, back, built }: { from: Spot[] | null; back: () => void; /** Practicing lines you built, one after another. */ built?: boolean }) {
   const s = useStore()
   const host = useHost()
   const d = s.settings.drill
-  const [line, setLine] = useState<Line>(() => (from ? fresh(from.color, from.sans) : fresh('w')))
+  const [spots] = useState(() => from && shuffled(from))
+  const [turn, setTurn] = useState(0)
+  const spot = spots && spots[turn % spots.length]
+  const [line, setLine] = useState<Line>(() => (spot ? fresh(spot.color, spot.sans) : fresh('w')))
   const [over, setOver] = useState('')
   const [note, setNote] = useState('')
   const [checking, setChecking] = useState(false)
@@ -76,8 +82,10 @@ export function LineDrill({ from, back, built }: { from: Spot | null; back: () =
   const start = useCallback(() => {
     const colors = colorsIn(store.settings.drill)
     setMissed([])
-    begin(from ? fresh(from.color, from.sans) : fresh(colors[pickWeighted(colors.map(() => 1))]))
-  }, [begin, from])
+    begin(spot ? fresh(spot.color, spot.sans) : fresh(colors[pickWeighted(colors.map(() => 1))]))
+  }, [begin, spot])
+  /** On to the next opening, when practicing several. */
+  const next = () => (spots && spots.length > 1 ? setTurn(turn + 1) : start())
   /** Plays on again from a move you missed. The others stay listed for when this line ends. */
   const retry = (m: Missed) => {
     setMissed((all) => all.filter((x) => x !== m))
@@ -171,7 +179,7 @@ export function LineDrill({ from, back, built }: { from: Spot | null; back: () =
   }
 
   // Whose moves these are. The moves that only led here don't count.
-  const base = from?.sans.length ?? 0
+  const base = spot?.sans.length ?? 0
   const sign = (): Sign => {
     if (wrong) return answerSign(line.color, key, wrong.right, play(key, wrong.right)?.san ?? '', s.entry(line.color, key)?.uci === wrong.right ? s.entry(line.color, key)?.source : undefined)
     if (over && live) {
@@ -229,7 +237,7 @@ export function LineDrill({ from, back, built }: { from: Spot | null; back: () =
         {!wrong && (over || ply > 0) && (
           <div className="row snug">
             {over && from && !built && <button className="primary" ref={focus} onClick={back}>Back to drill</button>}
-            <button className={over && (!from || built) ? 'primary' : ''} onClick={start}>{over && (!from || built) ? 'Next line' : 'Restart'}</button>
+            <button className={over && (!from || built) ? 'primary' : ''} onClick={over ? next : start}>{over && (!from || built) ? 'Next line' : 'Restart'}</button>
             {plan && <button onClick={() => host.save(plan)}>{plan.atEnd ? 'Save this line' : 'Save from here'}</button>}
           </div>
         )}

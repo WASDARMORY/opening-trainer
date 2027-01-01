@@ -7,9 +7,10 @@ import { Drill, type Mode } from './Drill'
 import { Games } from './Games'
 import { Home } from './Home'
 import { Icon, IconButton } from './Icon'
+import { Lines } from './Lines'
 import { Mistakes } from './Mistakes'
 import { Progress } from './Progress'
-import { Repertoire } from './Repertoire'
+import { Explore } from './Repertoire'
 import { SettingsView } from './SettingsView'
 
 const TABS = ['Home', 'Drill', 'Mistakes', 'Repertoire', 'Progress', 'Games'] as const
@@ -24,13 +25,14 @@ export interface Spot {
 interface View {
   tab: Tab
   mode: Mode
-  spot: Spot
+  /** A position to open on the board. Without one, the repertoire opens on your lines. */
+  spot: Spot | null
   /** A mistake opened from the list of games. */
   seen: string
   /** An opening picked on the progress page. */
   only: { color: Color; family: string } | null
 }
-const HOME: View = { tab: 'Home', mode: 'review', spot: { color: 'w', sans: [] }, seen: '', only: null }
+const HOME: View = { tab: 'Home', mode: 'review', spot: null, seen: '', only: null }
 
 const RESYNC_AFTER = 10 * 60_000
 
@@ -83,7 +85,7 @@ export function App() {
     return <main className="page"><p className="notice">This browser is blocking storage, which the app needs to keep your games. Private windows often do this.</p></main>
   if (!s.ready) return <main className="page"><p className="muted">Loading…</p></main>
   const go = (next: Tab, more: Partial<View> = {}) => {
-    const view: View = { ...HOME, spot, ...more, tab: next }
+    const view: View = { ...HOME, ...more, tab: next }
     step({ view })
     setView(view)
     scrollTo({ top: 0 })
@@ -136,7 +138,7 @@ export function App() {
         {tab === 'Home' && <Home go={go} drill={(m) => go('Drill', { mode: m })} />}
         {tab === 'Drill' && <Drill start={mode} importGames={() => go('Home')} />}
         {tab === 'Mistakes' && <Mistakes importGames={() => go('Home')} key={seen + (only ? only.color + only.family : '')} start={seen} only={only} back={() => history.back()} open={open} />}
-        {tab === 'Repertoire' && <Repertoire key={spot.color + spot.sans.join()} start={spot} />}
+        {tab === 'Repertoire' && (spot ? <Explore key={spot.color + spot.sans.join()} start={spot} back={() => go('Repertoire')} /> : <Lines />)}
         {tab === 'Progress' && <Progress importGames={() => go('Home')} see={(color, family) => go('Mistakes', { only: { color, family } })} />}
         {tab === 'Games' && <Games see={see} open={open} />}
         {tab === 'Settings' && <SettingsView />}

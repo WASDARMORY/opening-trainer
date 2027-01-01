@@ -49,10 +49,12 @@ async function run(name, setup) {
     await page.route('https://explorer.lichess**', (r) => r.abort())
     await page.goto(server.resolvedUrls.local[0])
     await page.getByRole('navigation').getByRole('button', { name: 'Repertoire' }).click()
-    await button('Build my lines').click()
+    await button('Add lines').waitFor()
+    check((await page.locator('.squares').count()) === 0 && (await button('Practice lines').count()) === 0, 'the repertoire opens on your lines, not on a board')
     await shot('empty')
-    await button('Choose an opening').click()
+    await button('Add lines').click()
     await button(/^Italian Game/).waitFor()
+    check((await page.locator('.openings-list button').count()) > 100 && await button(/^Alekhine Defense/).isVisible(), 'adding lines lists every opening')
     await shot('choose')
     await page.getByLabel('Find an opening').fill('karo cann')
     check((await page.locator('.openings-list strong').first().innerText()) === 'Caro-Kann Defense', 'finds an opening however it is spelled')
@@ -85,9 +87,15 @@ async function run(name, setup) {
     // Stockfish watches as you build, and a wrong move can be taken back
     await play(a[3])
     await page.locator('.popular tbody tr').nth(2).waitFor()
-    const was = Number(/Depth (\d+)/.exec(await page.locator('.panel').innerText())?.[1])
-    await page.waitForFunction((n) => Number(/Depth (\d+)/.exec(document.querySelector('.panel').innerText)?.[1]) > n, was)
+    // In a position not seen yet, as it remembers how deep it got in the others
+    await play({ from: 'a2', to: 'a3', color: 'w', piece: 'p' })
+    await page.waitForFunction(() => /Depth \d+/.test(document.querySelector('.panel').innerText))
+    const was = Number(/Depth (\d+)/.exec(await page.locator('.panel').innerText())[1])
+    await page.waitForFunction((n) => Number(/Depth (\d+)/.exec(document.querySelector('.panel').innerText)?.[1]) > n, was, { timeout: 30_000 })
     check(true, `live analysis keeps going deeper than ${was}`)
+    await button('Take back').click()
+    await square('a2').locator('[data-piece="wP"]').waitFor()
+    await page.locator('.popular tr.best').waitFor()
     check((await page.locator('.squares path[marker-end]').count()) === 3, 'and its best line is drawn on the board')
     await shot('best-line')
     await play({ from: 'd1', to: 'g4', color: 'w', piece: 'q' })
@@ -178,18 +186,16 @@ async function run(name, setup) {
     await group.getByRole('button', { name: 'Add a line' }).click()
     await page.getByText("Opponent's move").waitFor()
     await page.getByRole('navigation').getByRole('button', { name: 'Repertoire' }).click()
-    await page.getByText('Starting position').waitFor()
-    await button('My lines').click()
+    await group.waitFor()
     await group.getByRole('button', { name: 'Add a line' }).click()
     await button('My lines').click()
     await group.waitFor()
-    await button('Repertoire').first().waitFor()
     check(true, 'tapping the Repertoire tab leaves the builder, and going back still works after')
 
     // Kept after a reload, and in backups
     await page.reload()
     await page.getByRole('navigation').getByRole('button', { name: 'Repertoire' }).click()
-    await button('My lines').click()
+    await group.waitFor()
     check((await group.locator('li').count()) === 2, 'lines are still there after a reload')
 
     // From the drill page too, where nothing runs until you choose
@@ -203,7 +209,7 @@ async function run(name, setup) {
     await button('Start').waitFor()
     check(true, 'and can start your own lines')
     await page.getByRole('navigation').getByRole('button', { name: 'Repertoire' }).click()
-    await button('My lines').click()
+    await group.waitFor()
     await group.waitFor()
 
     // Removing
@@ -224,7 +230,7 @@ async function run(name, setup) {
     check((await entries()).length === 0, 'removing every line leaves none of its moves set')
 
     // An opening as Black, left half way
-    await button('Choose an opening').click()
+    await button('Add lines').click()
     await button('Black').click()
     await button(/^Caro-Kann Defense/).click()
     await square('c6').locator('[data-piece="bP"]').waitFor()
@@ -235,7 +241,7 @@ async function run(name, setup) {
     await page.goBack()
     await page.getByRole('region', { name: 'Caro-Kann Defense as Black' }).waitFor()
     check((await entries()).join().startsWith('b Bf5') && (await entries()).length === 5, 'works as Black, and swiping back returns to your lines')
-    await page.goBack()
+    await button('Browse moves on the board').click()
     await page.getByText('Starting position').waitFor()
 
     // The rest of the app follows the lines too
@@ -320,8 +326,7 @@ async function keeps() {
     check(start.entries.length === 2 && start.lines.length === 0, 'a backup from before lines existed still restores')
 
     await nav('Repertoire')
-    await page.getByRole('button', { name: 'Build my lines' }).click()
-    await page.getByRole('button', { name: 'Choose an opening' }).click()
+    await page.getByRole('button', { name: 'Add lines' }).click()
     await page.getByRole('button', { name: /^Vienna Game/ }).click()
     for (const m of movesOf(A).slice(3)) {
       for (const q of [m.from, m.to]) await page.locator(`[data-square="${q}"]`).click()
@@ -335,7 +340,6 @@ async function keeps() {
     check(built.lines.length === 1 && built.lines[0].opening === 'Vienna Game', 'a backup includes your lines')
 
     await nav('Repertoire')
-    await page.getByRole('button', { name: 'My lines' }).first().click()
     await page.getByRole('button', { name: /^Remove/ }).click()
     await page.getByText('Line removed').waitFor()
     await page.waitForTimeout(400)
@@ -343,7 +347,7 @@ async function keeps() {
 
     await restore(built)
     await nav('Repertoire')
-    await page.getByRole('button', { name: 'My lines' }).first().click()
+    await page.getByRole('region', { name: 'Vienna Game as White' }).waitFor()
     check((await page.getByRole('region', { name: 'Vienna Game as White' }).locator('li').count()) === 1, 'and restoring the backup brings the line back')
 
     // A saved reply nobody would pick: only practicing the line plays it
@@ -366,8 +370,8 @@ async function keeps() {
       check((await replied()) === 0, `a drill doesn't favor replies you saved (${i + 1} of 3)`)
     }
     await nav('Repertoire')
-    await page.getByRole('button', { name: 'My lines' }).first().click()
-    await page.getByRole('button', { name: 'Practice' }).click()
+    // With one opening there is nothing to pick
+    await page.getByRole('button', { name: 'Practice lines' }).click()
     await page.locator('[data-square="f6"] [data-piece="bP"]').waitFor()
     await replied()
     await click('b1', 'c3')
@@ -424,6 +428,37 @@ async function keeps() {
     await page.locator('.todo strong').waitFor()
     await shot('review')
     check(true, 'and shows the one you saved')
+
+    // Several openings: pick one, or go through them all in turn
+    await page.setViewportSize({ width: 1200, height: 860 })
+    const line = (color, opening, start, sans) => ({ id: `${color}|${start}|${sans.join(' ')}`, color, opening, start, sans, createdAt: 1, before: {} })
+    await restore({ ...old, entries: [], lines: [line('w', 'Vienna Game', 3, ['e4', 'e5', 'Nc3', 'Nf6', 'f4']), line('b', 'Caro-Kann Defense', 2, ['e4', 'c6', 'd4', 'd5'])] })
+    await nav('Repertoire')
+    await page.getByRole('button', { name: 'Practice lines' }).click()
+    await page.setViewportSize({ width: 390, height: 780 })
+    await shot('pick')
+    await page.setViewportSize({ width: 1200, height: 860 })
+    await page.getByRole('button', { name: /^Caro-Kann Defense/ }).click()
+    await page.locator('[data-square="d4"] [data-piece="wP"]').waitFor()
+    check(true, 'with several openings, you pick which to practice')
+    await page.getByRole('button', { name: 'My lines' }).click()
+    await page.setViewportSize({ width: 390, height: 780 })
+    await shot('front')
+    await page.setViewportSize({ width: 1200, height: 860 })
+    await page.getByRole('button', { name: 'Practice lines' }).click()
+    await page.getByRole('button', { name: /^All my lines/ }).click()
+    const order = []
+    for (let i = 0; i < 4; i++) {
+      await page.getByText('Your move', { exact: true }).waitFor()
+      const vienna = (await page.locator('[data-square="c3"] [data-piece="wN"]').count()) > 0
+      order.push(vienna ? 'v' : 'c')
+      await page.waitForTimeout(400)
+      await click(...(vienna ? ['f2', 'f4'] : ['d7', 'd5']))
+      await page.getByText('Line finished').waitFor()
+      await page.getByRole('button', { name: 'Next line' }).click()
+      await page.getByText('Line finished').waitFor({ state: 'detached' })
+    }
+    check(/^(vcvc|cvcv)$/.test(order.join('')), `or go through them all in turn (${order.join('')})`)
 
     // Two lines with different moves in one position: either is right
     const two = [['e4', 'e5', 'Nc3', 'Nf6', 'f4'], ['e4', 'e5', 'Nc3', 'Nf6', 'g3']].map((sans) => ({ id: `w|4|${sans.join(' ')}`, color: 'w', opening: 'Vienna Game', start: 4, sans, createdAt: 1, before: {} }))
@@ -505,8 +540,7 @@ async function people() {
     await page.goto(server.resolvedUrls.local[0])
     const open = async () => {
       await nav('Repertoire')
-      await page.getByRole('button', { name: /^(Build my|My) lines$/ }).first().tap()
-      await page.getByRole('button', { name: /^(Choose|Add) an opening$/ }).tap()
+      await page.getByRole('button', { name: 'Add lines' }).tap()
       await page.getByRole('button', { name: /^Vienna Game/ }).tap()
       for (const q of ['b8', 'c6']) await page.locator(`[data-square="${q}"]`).tap()
       await page.getByRole('table', { name: 'Your options' }).waitFor()

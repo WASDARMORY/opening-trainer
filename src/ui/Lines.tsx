@@ -11,12 +11,16 @@ import { Builder, side, type Plan } from './Builder'
 import { DrillHost } from './DrillHost'
 import { Icon, IconButton } from './Icon'
 import { LineDrill } from './LineDrill'
+import { LineTiles, spotOf } from './LineTiles'
 import { Choice, OpeningName, pct, plural } from './parts'
+import { Explore } from './Repertoire'
 
-type Screen = { at: 'choose' } | { at: 'build'; plan: Plan } | { at: 'practice'; from: Spot }
+type Screen = { at: 'choose' } | { at: 'build'; plan: Plan } | { at: 'pick' } | { at: 'practice'; from: Spot[] } | { at: 'browse' }
 
-/** The lines you built, by opening, and the way to add, practice and remove them. */
-export function Lines({ back }: { back: () => void }) {
+const ANYWHERE: Spot = { color: 'w', sans: [] }
+
+/** The repertoire page: the lines you built, by opening, and the way to add, practice and remove them. */
+export function Lines() {
   const s = useStore()
   const [screen, setScreen] = useState<Screen | null>(null)
   const [undo, setUndo] = useState<(() => Promise<void>) | null>(null)
@@ -29,6 +33,7 @@ export function Lines({ back }: { back: () => void }) {
   }
   const build = (plan: Plan) => show({ at: 'build', plan })
   const groups = groupLines(s.lines)
+  const practice = (from: Spot[]) => show({ at: 'practice', from })
 
   const crumb = (label: string, leave: () => void, beside?: ReactNode) => (
     <div className="bar-row"><button className="crumb" onClick={leave}><Icon name="back" /> {label}</button>{beside}</div>
@@ -39,11 +44,18 @@ export function Lines({ back }: { back: () => void }) {
         <LineDrill from={screen.from} back={layer.leave} built />
       </DrillHost>
     )
+  if (screen?.at === 'browse') return <Explore start={ANYWHERE} back={layer.leave} />
   if (screen)
     return (
       <>
         {crumb('My lines', layer.leave)}
         {screen.at === 'choose' ? <ChooseOpening pick={build} />
+          : screen.at === 'pick' ? (
+            <section className="panel">
+              <h2>Practice lines</h2>
+              <LineTiles groups={groups} practice={practice} mix />
+            </section>
+          )
           : <Builder plan={screen.plan} done={layer.leave} />}
       </>
     )
@@ -54,7 +66,6 @@ export function Lines({ back }: { back: () => void }) {
   }
   return (
     <>
-      {crumb('Repertoire', back)}
       <section className="panel">
         <div>
           <h2>My lines</h2>
@@ -63,7 +74,10 @@ export function Lines({ back }: { back: () => void }) {
               : `Pick an opening, then play both sides to about move ${GOOD_MOVES}. Your moves become the answers in drills. Practice a line to get your opponent's replies too.`}
           </p>
         </div>
-        <div className="row"><button className={groups.length ? '' : 'primary'} onClick={() => show({ at: 'choose' })}>{groups.length ? 'Add an opening' : 'Choose an opening'}</button></div>
+        <div className="row even">
+          {groups.length > 0 && <button className="primary" onClick={() => (groups.length > 1 ? show({ at: 'pick' }) : practice(groups.map(spotOf)))}>Practice lines</button>}
+          <button className={groups.length ? '' : 'primary'} onClick={() => show({ at: 'choose' })}>Add lines</button>
+        </div>
         {undo && (
           <p className="notice undo" role="status">
             <span>Line removed</span>
@@ -71,9 +85,10 @@ export function Lines({ back }: { back: () => void }) {
           </p>
         )}
       </section>
-      <Gaps fill={(g) => build(planFor(g, groups))} />
       {groups.map((g) => <Group key={g.color + g.lead.join() + g.opening} group={g} build={build} remove={(id) => void remove(id)}
-        practice={() => show({ at: 'practice', from: { color: g.color, sans: g.lead } })} />)}
+        practice={() => practice([spotOf(g)])} />)}
+      <Gaps fill={(g) => build(planFor(g, groups))} />
+      <button className="quiet" onClick={() => show({ at: 'browse' })}>Browse moves on the board</button>
     </>
   )
 }
@@ -142,7 +157,7 @@ function Group({ group: { color, opening, lead, lines }, build, practice, remove
         })}
       </ul>
       <div className="row">
-        <button className="primary" onClick={practice}>Practice</button>
+        <button onClick={practice}>Practice</button>
         <button onClick={() => build({ color, opening, lead })}>Add a line</button>
       </div>
     </section>
@@ -165,17 +180,20 @@ function ChooseOpening({ pick }: { pick: (plan: Plan) => void }) {
   const names = useMemo(() => Object.keys(starts ?? {}), [starts])
   const found = useMemo(() => findOpenings(names, find), [names, find])
   const yours = playedOpenings(s.activeGames, color).map((o) => o.family).filter((o) => starts?.[o]).slice(0, 6)
+  const popular = POPULAR[color].filter((o) => !yours.includes(o))
+  // Variations are too many to list, so those take a search.
+  const rest = names.filter((o) => !o.includes(':') && !yours.includes(o) && !popular.includes(o)).sort((a, b) => a.localeCompare(b))
   const lists: [string, string[]][] = find.trim()
     ? [['', found.slice(0, FOUND)]]
-    : [['You play', yours], [yours.length ? 'Also popular' : 'Popular', POPULAR[color].filter((o) => !yours.includes(o))]]
+    : [['You play', yours], [yours.length ? 'Also popular' : 'Popular', popular], ['All other openings', rest]]
 
   return (
     <section className="panel">
       <h2>Choose an opening</h2>
-      <p className="muted small">You set the moves that come after it, not the opening's own.</p>
+      <p className="muted small">You set the moves that come after it, not the opening's own. Search to start from a variation.</p>
       <div className="bar-row">
         <Choice label="Color" value={color} options={[['w', 'White'], ['b', 'Black']]} set={setColor} />
-        <input type="search" aria-label="Find an opening" placeholder="Any opening" value={find} enterKeyHint="search"
+        <input type="search" aria-label="Find an opening" placeholder="Opening or variation" value={find} enterKeyHint="search"
           autoCorrect="off" onChange={(e) => setFind(e.target.value)} />
       </div>
       {starts && lists.map(([title, list]) => list.length > 0 && (

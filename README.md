@@ -36,8 +36,8 @@ at the first mistake, so once you fix it, the next one further on gets found.
 **Choosing the move to learn.** Among moves within 2 points of the best: one you already
 play, then the one master players choose most, then Stockfish's favorite. You can override any of them on the **Repertoire** page.
 
-**Building lines.** *My lines*, on the **Repertoire** page, lets you pick an opening and play both
-sides from there. A line can be saved from move 6 on and run to move 12; 8 is usually enough, and the
+**Building lines.** The **Repertoire** page opens on your lines. *Add lines* lists every opening; pick one and play both
+sides from there. *Practice lines* runs one opening, or all of them in turn. A line can be saved from move 6 on and run to move 12; 8 is usually enough, and the
 builder says whether you have castled and brought your pieces out. **Extend** makes a saved line longer. Your moves become the answers in drills; the opening's
 own moves are not set. Your opponent's moves are only followed when you **Practice** a line. Other drills
 ignore them when choosing a reply, so you also meet what your lines don't cover. Removing a line puts back what it replaced.
@@ -87,7 +87,7 @@ reset button returns to the position, and the arrows, on screen or on the keyboa
 double attacks, lost material and lost castling. When there is no such fact, the app says so
 instead of guessing. The reasons come from `src/core/explain.ts`, tested on well-known traps.
 
-**Repertoire.** Browse any line, and choose the moves the drills should use. With *Auto-reply* on, the opponent answers each of your moves
+**Browsing.** *Browse moves on the board*, at the end of the **Repertoire** page, lets you go through any line, and choose the moves the drills should use. Positions opened from **Games** and **Mistakes** use the same board. With *Auto-reply* on, the opponent answers each of your moves
 by the same odds as the drills. Step back to pick a different reply. The cross next to a move you chose takes it back.
 
 **Progress.** How many of your games have an opening mistake, how far you get before the first
