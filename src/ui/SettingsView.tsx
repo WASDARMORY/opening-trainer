@@ -55,7 +55,7 @@ export function SettingsView() {
         <h2>Which games count</h2>
         <div className="row">
           <NumberField label="Months of games" min={1} max={120} value={c.months} set={(months) => void s.saveSettings({ months })} />
-          <NumberField label="Most games to use" hint="Newest first" min={10} max={5000} value={c.maxGames} set={(maxGames) => void s.saveSettings({ maxGames })} />
+          <NumberField label="Newest games to use" min={10} max={5000} value={c.maxGames} set={(maxGames) => void s.saveSettings({ maxGames })} />
         </div>
         {CLASSES.map((t) => (
           <Switch key={t} label={t[0].toUpperCase() + t.slice(1)} on={c.timeClasses.includes(t)}

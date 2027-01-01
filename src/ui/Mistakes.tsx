@@ -101,18 +101,16 @@ function Detail({ item, open }: { item: Item; open: (spot: Spot) => void }) {
         <WalkBar walk={walk} play={bad ? 'Show why' : 'Play it'} />
       </div>
       <section className="panel">
-        <Choice label="Move" value={shown} set={setShown} options={[
-          ...mistakes.map((m) => [m.mistake.uci, `✗ ${m.mistake.san}`] as [string, string]),
-          [entry.uci, `✓ ${entry.san}`],
-        ]} />
-        {bad ? (
+        <div className="bar-row">
+          <Choice label="Move" value={shown} set={setShown} options={[
+            ...mistakes.map((m) => [m.mistake.uci, `✗ ${m.mistake.san}`] as [string, string]),
+            [entry.uci, `✓ ${entry.san}`],
+          ]} />
+          {bad && <strong className="bad">−{Math.round(bad.mistake.loss)}% win chance</strong>}
+        </div>
+        {bad ? <Why why={why} walk={walk} /> : (
           <>
-            <p className="verdict bad"><strong>{bad.mistake.san}</strong> <span>−{Math.round(bad.mistake.loss)}% win chance</span></p>
-            <Why why={why} walk={walk} />
-          </>
-        ) : (
-          <>
-            <p className="verdict good"><strong>{entry.san}</strong> <span>{SOURCE[entry.source]}</span></p>
+            <p>{SOURCE[entry.source]}</p>
             <LineMoves walk={walk} />
           </>
         )}

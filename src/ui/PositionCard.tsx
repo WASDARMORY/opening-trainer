@@ -132,7 +132,7 @@ export function PositionCard({ item, game, top, onDone, onNext, nextLabel = 'Nex
           {phase === 'wrong' && <MoreWhy why={why} walk={walk} model={item.model} />}
           {(phase === 'wrong' || phase === 'done') && (
             <>
-              <p>{entry.san}: {SOURCE[entry.source]}.</p>
+              <p>{entry.san}: {SOURCE[entry.source]}</p>
               {correction.mistakes.map(({ mistake, games }) => (
                 <p key={mistake.uci}>You played {mistake.san} in {plural(games.length, 'game')} ({points(mistake.loss)}).</p>
               ))}

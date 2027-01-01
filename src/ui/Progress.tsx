@@ -104,7 +104,7 @@ export function Progress() {
               <tbody>
                 {(all ? openings : openings.slice(0, 8)).map((o) => (
                   <tr key={o.color + o.family}>
-                    <td>{o.family} <small>as {o.color === 'w' ? 'White' : 'Black'}</small></td>
+                    <td>{o.family} <small className="side-note">as {o.color === 'w' ? 'White' : 'Black'}</small></td>
                     <td className="num">{o.games}</td>
                     <td className="num">{pct(o.score)}</td>
                     <td className="num">{pct(o.mistakeRate)}</td>

@@ -45,13 +45,17 @@ export interface FetchOptions {
   months: number
   /** Months already stored in full. */
   skip: Set<string>
+  /** Called once the player turns out to exist, before any games arrive. */
+  onFound: () => Promise<void>
   onMonth: (month: string, games: Game[]) => Promise<void>
 }
 
 /** Fetches finished games, newest month first. Only public data is used. */
-export async function fetchGames({ username, months, skip, onMonth }: FetchOptions) {
+export async function fetchGames({ username, months, skip, onFound, onMonth }: FetchOptions) {
   const user = encodeURIComponent(username.trim().toLowerCase())
   const { archives } = await get<{ archives: string[] }>(`${API}/${user}/games/archives`)
+  if (!archives.length) throw new Error('That player has no finished games yet.')
+  await onFound()
   for (const url of archives.slice(-months).reverse()) {
     const month = url.split('/').slice(-2).join('/')
     if (skip.has(month)) continue

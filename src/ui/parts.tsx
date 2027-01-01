@@ -52,10 +52,10 @@ const STATUS: Record<Status, string> = {
 export const StatusTag = ({ status }: { status: Status }) => <span className={`tag ${status}`}>{STATUS[status]}</span>
 
 export const SOURCE: Record<MoveSource, string> = {
-  played: 'you already play it',
-  popular: 'masters play it most',
-  engine: "Stockfish's first choice",
-  manual: 'your own choice',
+  played: 'You already play this.',
+  popular: 'Masters play this most.',
+  engine: "Stockfish's first choice.",
+  manual: 'Your own choice.',
 }
 
 export function OddsTable({ odds, played, onPick }: { odds: Odds[]; played?: string; onPick?: (uci: string) => void }) {

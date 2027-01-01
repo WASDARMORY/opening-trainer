@@ -170,16 +170,34 @@ class Store {
     return fresh.length
   }
 
-  async sync() {
-    const { username, months } = this.settings
-    if (!username.trim() || this.busy) return
+  /**
+   * Fetches new games. Give a player to change whose games these are, which only happens
+   * once they are found, and replaces the games already here unless told to add to them.
+   */
+  async sync(player = this.settings.username, add = false) {
+    const username = player.trim()
+    const renamed = username.toLowerCase() !== this.settings.username.trim().toLowerCase()
+    if (!username || (this.busy && !renamed)) return
+    // No point in finishing a check of the wrong player's games.
+    while (this.busy) {
+      this.stop()
+      await new Promise((r) => setTimeout(r, 100))
+    }
     await this.work(async () => {
       this.report('Fetching your games from Chess.com', 0, 0)
       const started = new Date()
       const current = `${started.getUTCFullYear()}/${String(started.getUTCMonth() + 1).padStart(2, '0')}`
       let added = 0
       await fetchGames({
-        username, months, skip: new Set(this.months),
+        username, months: this.settings.months, skip: new Set(renamed ? [] : this.months),
+        onFound: async () => {
+          if (!renamed) return
+          if (!add) {
+            this.games.clear()
+            await (await db()).clear('games')
+          }
+          await this.saveSettings({ username, ...(!add && { fixedUpTo: 0 }) })
+        },
         onMonth: async (month, games) => {
           added += await this.addGames(games)
           this.report(`Fetched ${added} new games`, 0, 0)
@@ -266,11 +284,11 @@ class Store {
     const queue = this.activeGames.filter((g) => g.analysis?.sig !== sig)
     const total = queue.length
     let done = 0
-    this.report('Checking your openings', 0, total)
+    this.report('Checking games', 0, total)
     const worker = async () => {
       while (queue.length && !this.stopped) {
         await this.analyzeGame(queue.shift()!, s, sig)
-        this.report('Checking your openings', ++done, total)
+        this.report('Checking games', ++done, total)
       }
     }
     await Promise.all(Array.from({ length: 4 }, worker))

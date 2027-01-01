@@ -53,6 +53,8 @@ try {
   const headers = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' }
   await page.route('https://api.chess.com/**', (r) => {
     const url = r.request().url()
+    if (url.includes('/nobody/')) return r.fulfill({ status: 404, headers, json: {} })
+    if (url.includes('/other/') && !url.endsWith('/archives')) return r.fulfill({ headers, json: { games: [{ ...api('1. d4 d5', 'w'), pgn: '[White "Other"]\n[Black "x"]\n[Result "1-0"]\n[TimeControl "600"]\n\n1. d4 d5 1-0\n' }] } })
     if (url.endsWith('/archives')) return r.fulfill({ headers, json: { archives: [`https://api.chess.com/pub/player/tester/games/${month}`] } })
     return r.fulfill({ headers, json: { games } })
   })
@@ -111,7 +113,7 @@ try {
   await page.getByRole('button', { name: 'First mistake: 2... f6' }).first().click()
   await page.getByText('win chance').first().waitFor()
   await page.locator('.reason').waitFor()
-  check(await page.locator('.verdict.bad', { hasText: 'f6' }).isVisible(), 'a mistake in the list of games opens its explanation')
+  check(await page.getByRole('button', { name: '✗ f6', pressed: true }).isVisible(), 'a mistake in the list of games opens its explanation')
   if (phone) {
     await page.getByRole('button', { name: 'Games', exact: true }).first().click()
     await page.getByRole('heading', { name: '12 games' }).waitFor()
@@ -388,6 +390,19 @@ try {
   await page.getByText('Added 1 new game (1 usable').waitFor()
   check(true, 'imports a PGN file, taking only your own games')
 
+  // A mistyped username changes nothing, and another player's games can take the place of these
+  const user = page.getByLabel('Chess.com username')
+  await user.fill('nobody')
+  await page.getByRole('button', { name: 'Replace my games' }).click()
+  await page.getByText('no player with that username').waitFor()
+  await page.getByRole('button', { name: 'Dismiss' }).click()
+  check(await page.getByText('tester', { exact: true }).isVisible(), 'a mistyped username keeps your games')
+  await page.getByRole('button', { name: 'Import options' }).click()
+  await user.fill('other')
+  await page.getByRole('button', { name: 'Replace my games' }).click()
+  await page.getByRole('heading', { name: '1 game', exact: true }).waitFor()
+  check(true, "switching player replaces the old one's games")
+
   const wide = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)
   check(wide <= 0, 'no sideways scrolling')
   // Installed app: opens offline, and Stockfish still answers
@@ -401,7 +416,9 @@ try {
   await offline.locator('.eval b').waitFor({ timeout: 12_000 })
   check(true, 'opens offline with Stockfish working')
 
-  check(!problems.length, 'no browser errors ' + problems.join(' | '))
+  // The browser itself logs the 404 for the mistyped name.
+  const odd = problems.filter((x) => !x.includes('404'))
+  check(!odd.length, 'no browser errors ' + odd.join(' | '))
 } catch (e) {
   console.error(String(e), '\nBrowser errors:', problems, '\nOn screen:\n' + (await page?.locator('body').innerText()))
   process.exitCode = 1

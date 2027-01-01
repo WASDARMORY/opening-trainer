@@ -137,7 +137,7 @@ export function LineDrill({ from, back }: { from: Spot | null; back: () => void 
           evalAt={!d.evalBar ? null : wrong && live ? (play(key, wrong.uci)?.key ?? key) : walk.keys[walk.at]}
           onMove={yours && !over && !checking && live ? (u) => void move(u) : undefined} />
         <WalkBar walk={walk} play={wrong ? 'Show why' : undefined}>
-          {!live ? '' : wrong ? <span className="todo">Play <strong>{right}</strong></span> : over ? '' : checking ? 'Checking…' : !yours ? 'Opponent to move…' : ply < 2 ? `You are ${side}` : 'Your move'}
+          {!live ? '' : wrong ? <span className="todo">Play <strong>{right}</strong></span> : over ? '' : checking ? 'Checking…' : !yours ? 'Opponent to move…' : 'Your move'}
         </WalkBar>
       </div>
       <section className="panel drill">
@@ -150,13 +150,13 @@ export function LineDrill({ from, back }: { from: Spot | null; back: () => void 
           </>
         ) : (
           <div>
-            <OpeningName name={ply ? nameOpening(line.keys).opening : 'Play your first move'} />
+            <OpeningName name={ply ? nameOpening(line.keys).opening : yours ? 'Play your first move' : `You are ${side}`} />
             <p className="muted small">
-              {[note, reply && !reply.odds.length && 'Stockfish is replying', `${score.right} right, ${score.wrong} wrong`].filter(Boolean).join(' · ')}
+              {[note, reply && !reply.odds.length && 'Stockfish is replying', (score.right > 0 || score.wrong > 0) && `${score.right} right, ${score.wrong} wrong`].filter(Boolean).join(' · ')}
             </p>
           </div>
         )}
-        {!wrong && (
+        {!wrong && (over || ply > 0) && (
           <div className="row">
             {over && from && <button className="primary" onClick={back}>Back to drill</button>}
             <button className={over && !from ? 'primary' : ''} onClick={start}>{over && !from ? 'New line' : 'Restart'}</button>

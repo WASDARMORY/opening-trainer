@@ -91,11 +91,11 @@ export function FixDrill({ playOn, away }: { playOn: (spot: Spot) => void; away:
               const m = p.games[0].analysis!.mistake!
               return (
                 <li key={p.id}>
-                  <strong>{numbered([m.san], m.ply)}</strong>
-                  <span>{i.correction.opening}</span>
-                  <span className="muted small">
-                    {plural(p.games.length, 'game')}{p.repeat && ' · drilled before'}
+                  <span>
+                    <strong>{numbered([m.san], m.ply)}</strong>
+                    <span className="muted small">{plural(p.games.length, 'game')}{p.repeat && ' · drilled before'}</span>
                   </span>
+                  <span className="muted small opening">{i.correction.opening}</span>
                 </li>
               )
             })}
