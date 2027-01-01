@@ -1,28 +1,16 @@
-import { Chess } from 'chess.js'
-import { useEffect, useMemo, useState } from 'react'
-import { BUILD_MOVES, findOpenings, fullLength, groupLines, lineId, POPULAR, type LineGroup } from '../core/lines'
-import { playedOpenings, replyOdds } from '../core/model'
-import { fenOf, numbered, play, START, turnOf } from '../core/position'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { BUILD_MOVES, findOpenings, groupLines, POPULAR, type LineGroup } from '../core/lines'
+import { playedOpenings } from '../core/model'
+import { numbered } from '../core/position'
 import type { Color } from '../core/types'
-import { store, useStore } from '../services/store'
+import { useStore } from '../services/store'
 import type { Spot } from './App'
 import { useLayer } from './back'
-import { Board } from './Board'
+import { Builder, side, type Plan } from './Builder'
+import { DrillHost } from './DrillHost'
 import { Icon, IconButton } from './Icon'
 import { LineDrill } from './LineDrill'
-import { LiveLines, MoveCheck, useLive } from './LiveEngine'
-import { Choice, focus, OddsTable, OpeningName, plural, Switch } from './parts'
-import { LineMoves, useWalk, WalkBar } from './Walk'
-
-const side = (c: Color) => (c === 'w' ? 'White' : 'Black')
-
-/** An opening to build a line from, with the moves to show first when it is one you already have. */
-interface Plan {
-  color: Color
-  opening: string
-  lead: string[]
-  sans?: string[]
-}
+import { Choice, OpeningName } from './parts'
 
 type Screen = { at: 'choose' } | { at: 'build'; plan: Plan } | { at: 'practice'; from: Spot }
 
@@ -41,16 +29,21 @@ export function Lines({ back }: { back: () => void }) {
   const build = (plan: Plan) => show({ at: 'build', plan })
   const groups = groupLines(s.lines)
 
-  const crumb = (label: string, leave: () => void) => (
-    <div className="bar-row"><button className="crumb" onClick={leave}><Icon name="back" /> {label}</button></div>
+  const crumb = (label: string, leave: () => void, beside?: ReactNode) => (
+    <div className="bar-row"><button className="crumb" onClick={leave}><Icon name="back" /> {label}</button>{beside}</div>
   )
+  if (screen?.at === 'practice')
+    return (
+      <DrillHost bar={(slot) => crumb('My lines', layer.leave, slot)}>
+        <LineDrill from={screen.from} back={layer.leave} built />
+      </DrillHost>
+    )
   if (screen)
     return (
       <>
         {crumb('My lines', layer.leave)}
         {screen.at === 'choose' ? <ChooseOpening pick={build} />
-          : screen.at === 'build' ? <Builder plan={screen.plan} done={layer.leave} />
-          : <LineDrill from={screen.from} back={layer.leave} built />}
+          : <Builder plan={screen.plan} done={layer.leave} />}
       </>
     )
 
@@ -77,7 +70,7 @@ export function Lines({ back }: { back: () => void }) {
           </p>
         )}
       </section>
-      {groups.map((g) => <Group key={g.color + g.lead.join()} group={g} build={build} remove={(id) => void remove(id)}
+      {groups.map((g) => <Group key={g.color + g.lead.join() + g.opening} group={g} build={build} remove={(id) => void remove(id)}
         practice={() => show({ at: 'practice', from: { color: g.color, sans: g.lead } })} />)}
     </>
   )
@@ -90,7 +83,7 @@ function Group({ group: { color, opening, lead, lines }, build, practice, remove
     <section className="panel" aria-label={`${opening} as ${side(color)}`}>
       <div>
         <OpeningName name={opening} />
-        <p className="muted small">As {side(color)} · {numbered(lead, 0)}</p>
+        <p className="muted small">{[`As ${side(color)}`, numbered(lead, 0)].filter(Boolean).join(' · ')}</p>
       </div>
       <ul className="plain choices">
         {lines.map((l) => {
@@ -158,110 +151,5 @@ function ChooseOpening({ pick }: { pick: (plan: Plan) => void }) {
       {starts && find.trim() && !found.length && <p className="muted">No opening by that name.</p>}
       {found.length > FOUND && <p className="muted small">Type more of the name to see others.</p>}
     </section>
-  )
-}
-
-/** Play both sides from an opening to the full length, then save it. */
-function Builder({ plan: { color, opening, lead, sans: saved }, done }: { plan: Plan; done: () => void }) {
-  const s = useStore()
-  const { evalBar, liveEngine, publicGames } = s.settings.drill
-  const [sans, setSans] = useState(saved ?? lead)
-  const [, redraw] = useState(0)
-  const start = lead.length
-  const walk = useWalk('build', START, sans, start)
-  const { at, keys, ucis } = walk
-  const key = keys[at]
-  const yours = turnOf(key) === color
-  const end = fullLength(color)
-  const full = (ply: number) => ply >= end || (ply > start && new Chess(fenOf(keys[ply])).isGameOver())
-  const over = full(at)
-  const playing = at >= start && !over
-  const following = liveEngine && playing
-  const live = useLive(key, following)
-  const line = { color, opening, start, sans: walk.sans }
-  const have = s.lines.some((l) => l.id === lineId(line))
-  const set = s.setMoves(color, key)
-
-  const wantPublic = !yours && !over && publicGames
-  useEffect(() => {
-    if (wantPublic) void store.getPublic(key).then(() => redraw((n) => n + 1)).catch(() => {})
-  }, [key, wantPublic])
-
-  // Your latest move is rated, so you know before you set it. It stays your choice.
-  const mine = [at - 1, at - 2].find((i) => i >= start && turnOf(keys[i]) === color)
-  const add = (move: string) => {
-    const m = play(key, move)
-    if (!m) return
-    if (sans[at] !== m.san) setSans([...sans.slice(0, at), m.san])
-    walk.go(at + 1, true)
-  }
-  const again = () => {
-    setSans(lead)
-    walk.go(start)
-    scrollTo({ top: 0 })
-  }
-
-  const games = [...(s.model(color).nodes.get(key)?.moves.values() ?? [])].sort((a, b) => b.games - a.games)
-  const odds = yours || over ? [] : replyOdds(s.model(color), key, s.publicLookup, s.settings.drill)
-  const choices = [...new Map([...set, ...games.slice(0, 4)].map((m) => [m.uci, m.san]))]
-
-  return (
-    <div className="split">
-      <div className="stage">
-        <Board position={key} color={color} last={ucis[at - 1]} evalAt={evalBar ? key : null} live={following ? live : undefined}
-          onMove={playing ? add : undefined} />
-        <WalkBar walk={walk}>{!playing ? '' : yours ? 'Your move' : "Opponent's move"}</WalkBar>
-      </div>
-      <section className="panel drill">
-        {over && (have ? (
-          <>
-            <p className="verdict good" role="status"><strong>Line saved</strong></p>
-            <div className="row">
-              <button className="primary" ref={focus} onClick={again}>Add another</button>
-              <button onClick={done}>Done</button>
-            </div>
-          </>
-        ) : (
-          <div className="row"><button className="primary" ref={focus} onClick={() => void s.addLine(line)}>Save line</button></div>
-        ))}
-        {mine !== undefined && !(over && have) && (
-          <MoveCheck position={keys[mine]} uci={ucis[mine]} san={walk.sans[mine]} check={liveEngine} takeBack={() => walk.go(mine)} />
-        )}
-        {playing && (
-          <div>
-            <div className="bar-row">
-              <Switch label="Stockfish" on={liveEngine} set={(on) => void s.saveDrill({ liveEngine: on })} />
-              {live && live.depth > 0 && <span className="muted small">Depth {live.depth}{live.done ? '' : '…'}</span>}
-            </div>
-            {liveEngine && <LiveLines position={key} ply={at} live={live} onPick={add} />}
-          </div>
-        )}
-        <div>
-          <OpeningName name={opening} />
-          <p className="muted small">As {side(color)} · {over ? `All ${BUILD_MOVES} moves` : `Move ${Math.floor(at / 2) + 1} of ${BUILD_MOVES}`}</p>
-        </div>
-        <LineMoves walk={walk} />
-        {playing && !yours && (
-          <>
-            {set.length > 0 && <p className="small">Already in your lines: {set.map((m) => m.san).join(', ')}</p>}
-            {odds.length > 0 ? <OddsTable odds={odds} onPick={add} /> : <p className="muted">Play any reply for your opponent.</p>}
-          </>
-        )}
-        {playing && yours && (choices.length ? (
-          <ul className="plain choices">
-            {choices.map(([move, san]) => {
-              const count = games.find((m) => m.uci === move)?.games
-              return (
-                <li key={move}>
-                  <button className="link" onClick={() => add(move)}>{san}</button>
-                  {count && <span className="muted small">{plural(count, 'game')}</span>}
-                  {set.some((m) => m.uci === move) && <span className="tag known">Your line</span>}
-                </li>
-              )
-            })}
-          </ul>
-        ) : <p className="muted">Play the move you want to learn.</p>)}
-      </section>
-    </div>
   )
 }

@@ -7,6 +7,7 @@ import type { Color } from '../core/types'
 import { store, useStore, type Reply } from '../services/store'
 import type { Spot } from './App'
 import { Board } from './Board'
+import { answerSign, countSet, firstUnset, Origin, planFrom, useHost, type From, type Sign } from './DrillHost'
 import { listPicked } from './Openings'
 import { focus, More, OddsTable, OpeningName } from './parts'
 import { MoreWhy, useWalk, useWhy, WalkBar, Why } from './Walk'
@@ -15,15 +16,19 @@ interface Line {
   color: Color
   keys: string[]
   sans: string[]
+  ucis: string[]
+  /** Where each of the opponent's replies came from, by ply. */
+  by: Record<number, From>
 }
 
 function fresh(color: Color, sans: string[] = []): Line {
-  const line: Line = { color, keys: [START], sans: [] }
+  const line: Line = { color, keys: [START], sans: [], ucis: [], by: {} }
   for (const san of sans) {
     const m = play(line.keys.at(-1)!, san)
     if (!m) break
     line.keys.push(m.key)
     line.sans.push(m.san)
+    line.ucis.push(m.uci)
   }
   return line
 }
@@ -41,6 +46,7 @@ const THINK = 450
 /** A whole opening against realistic replies, from the start or from a given position. */
 export function LineDrill({ from, back, built }: { from: Spot | null; back: () => void; /** Practicing lines you built, one after another. */ built?: boolean }) {
   const s = useStore()
+  const host = useHost()
   const d = s.settings.drill
   const [line, setLine] = useState<Line>(() => (from ? fresh(from.color, from.sans) : fresh('w')))
   const [over, setOver] = useState('')
@@ -86,10 +92,10 @@ export function LineDrill({ from, back, built }: { from: Spot | null; back: () =
   const yours = turnOf(key) === line.color
   const ply = line.sans.length
 
-  const push = useCallback((uci: string) => {
+  const push = useCallback((uci: string, by?: From) => {
     setLine((l) => {
       const m = play(l.keys.at(-1)!, uci)
-      return m ? { ...l, keys: [...l.keys, m.key], sans: [...l.sans, m.san] } : l
+      return m ? { ...l, keys: [...l.keys, m.key], sans: [...l.sans, m.san], ucis: [...l.ucis, m.uci], by: by ? { ...l.by, [l.sans.length]: by } : l.by } : l
     })
   }, [])
 
@@ -112,7 +118,7 @@ export function LineDrill({ from, back, built }: { from: Spot | null; back: () =
       if (!next) return setOver('No games go further')
       store.replied(line.color, key, next.uci)
       setReply(next)
-      push(next.uci)
+      push(next.uci, next.set ? 'line' : next.odds.length ? 'games' : 'engine')
     })()
   }, [round, yours, over, line.keys, ply, line.color, push])
 
@@ -162,13 +168,37 @@ export function LineDrill({ from, back, built }: { from: Spot | null; back: () =
     setWrong({ uci, right: best, loss: j.loss, punish: toSan(key, j.played.pv) })
   }
 
+  // Whose moves these are. The moves that only led here don't count.
+  const base = from?.sans.length ?? 0
+  const sign = (): Sign => {
+    if (wrong) return answerSign(line.color, key, wrong.right, play(key, wrong.right)?.san ?? '', s.entry(line.color, key)?.uci === wrong.right ? s.entry(line.color, key)?.source : undefined)
+    if (over && live) {
+      const { set, all } = countSet(line.color, line.keys, line.ucis, base)
+      return set === all ? { from: 'line', title: 'Your line', detail: 'You set every move' } : { from: 'engine', title: 'Not all set by you', detail: `You set ${set} of ${all} moves` }
+    }
+    const at = Math.min(walk.at, ply)
+    const last = line.sans[at - 1]
+    if (turnOf(line.keys[at]) !== line.color) {
+      if (!at) return { from: 'engine', title: 'Opponent starts' }
+      const set = s.chosen(line.color, line.keys[at - 1]).includes(line.ucis[at - 1])
+      return set ? { from: 'line', title: 'Set by you', detail: `You set ${last}` } : { from: 'engine', title: 'Not set by you', detail: `You haven't set ${last}` }
+    }
+    const reply = at && (s.chosen(line.color, line.keys[at - 1]).includes(line.ucis[at - 1]) ? 'line' : line.by[at - 1])
+    const detail = !reply ? undefined : reply === 'line' ? `${last} is from your line` : reply === 'games' ? `${last} is from games` : `Stockfish played ${last}`
+    return s.chosen(line.color, line.keys[at]).length ? { from: 'line', title: 'You set a move here', detail } : { from: 'engine', title: 'No move set here', detail }
+  }
+  const off = firstUnset(line.color, line.keys, line.ucis, base) >= 0 || (yours && !s.chosen(line.color, key).length)
+  const plan = off && !wrong && over !== 'Game over' ? planFrom(line.color, line.keys, line.ucis, line.sans, base) : null
+
   const picked = listPicked(pickedFor(d, line.color))
   const side = line.color === 'w' ? 'White' : 'Black'
   const right = wrong && play(key, wrong.right)?.san
   const tally = [`${score.right} right`, score.wrong > 0 && `${score.wrong} wrong`].filter(Boolean).join(', ')
 
+  if (host.saving) return null
   return (
     <div className="split">
+      <Origin sign={sign()} />
       <div className="stage">
         <Board position={walk.keys[walk.at]} color={line.color} last={walk.ucis[walk.at - 1]}
           arrows={wrong && live ? [{ uci: wrong.uci, tone: 'bad' }, { uci: wrong.right, tone: 'good' }] : []}
@@ -195,9 +225,10 @@ export function LineDrill({ from, back, built }: { from: Spot | null; back: () =
           </div>
         )}
         {!wrong && (over || ply > 0) && (
-          <div className="row">
+          <div className="row snug">
             {over && from && !built && <button className="primary" ref={focus} onClick={back}>Back to drill</button>}
             <button className={over && (!from || built) ? 'primary' : ''} onClick={start}>{over && (!from || built) ? 'Next line' : 'Restart'}</button>
+            {plan && <button onClick={() => host.save(plan)}>{plan.atEnd ? 'Save this line' : 'Save from here'}</button>}
           </div>
         )}
         {over && missed.length > 0 && (

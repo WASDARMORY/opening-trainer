@@ -64,6 +64,9 @@ The drill page opens on what to run and its options. Nothing starts until you pr
 - *Play the line* plays an opening against you with realistic replies, for 6 moves unless you choose more in the options. Once
   nobody's games reach the position, Stockfish picks from its best replies; you can turn that
   off. When a line ends, the moves you missed are listed, each with a way to try it again.
+  The sign above the board says whether the drill is following moves you set. Yellow means you have
+  set none there, or that Stockfish picked the move; blue means it comes from games. **Save from here**
+  opens the line builder at that point, and the drill waits until you are done.
   **Play on** starts a line from the position you just solved.
 
 The options, also behind the button above the board, set the color, openings and length. **More options** there switches the opponent source (your games, public games or both)

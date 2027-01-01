@@ -552,6 +552,14 @@ class Store {
     return setAt(this.lines, color, key)
   }
 
+  /** The moves you chose yourself in a position, in a line or as your go-to move. Empty if none. */
+  chosen(color: Color, key: string): string[] {
+    const set = this.setMoves(color, key)
+    if (set.length) return set.map((m) => m.uci)
+    const entry = this.entry(color, key)
+    return entry?.source === 'manual' ? [entry.uci] : []
+  }
+
   private async saveLines(lines: BuiltLine[]) {
     this.lines = lines
     this.changed()

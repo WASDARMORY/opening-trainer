@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { doneToday, inScope, pickWeighted, reviewWeights, scoreToday, todaysItems, type Item } from '../core/model'
 import { store, useStore } from '../services/store'
 import type { Spot } from './App'
 import { useLayer } from './back'
+import { DrillHost } from './DrillHost'
 import { DrillPanel } from './DrillPanel'
 import { DrillSetup } from './DrillSetup'
 import { FixDrill, useNewGames } from './FixDrill'
@@ -43,7 +44,9 @@ export function Drill({ start, importGames }: { start: Mode; importGames: () => 
   }
   const back = fromLayer.leave
   const panel = from || (running && 'line' in running) ? 'line' : 'review'
-  return (
+  // There is room for the sign in the bar, except beside the choice of drills.
+  const beside = !!from || !!running
+  const bar = (slot: ReactNode) => (
     <>
       <div className="bar-row">
         {from ? (
@@ -54,8 +57,14 @@ export function Drill({ start, importGames }: { start: Mode; importGames: () => 
           <Choice label="Drill mode" value={mode} set={setMode}
             options={[['fix', fresh ? `Last games (${fresh})` : 'Last games'], ['review', 'Review'], ['line', 'Play the line']]} />
         )}
-        {(from || running) && <IconButton icon="options" label="Drill options" className={s.settings.drill.openings.length ? 'filtered' : ''} onClick={() => setOptions(true)} />}
+        {beside && slot}
+        {beside && <IconButton icon="options" label="Drill options" className={s.settings.drill.openings.length ? 'filtered' : ''} onClick={() => setOptions(true)} />}
       </div>
+      {!beside && slot}
+    </>
+  )
+  return (
+    <DrillHost bar={bar}>
       {!running && mode !== 'fix' && (
         <DrillSetup mode={mode} importGames={importGames} practice={(built) => run({ line: true, built })}
           start={(ahead = false) => run(mode === 'line' ? { line: true, built: null } : { review: true, ahead })} />
@@ -72,7 +81,7 @@ export function Drill({ start, importGames }: { start: Mode; importGames: () => 
       {options && (
         <Sheet title="Drill options" close={() => setOptions(false)}><DrillPanel mode={panel} /></Sheet>
       )}
-    </>
+    </DrillHost>
   )
 }
 

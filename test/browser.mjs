@@ -341,13 +341,18 @@ try {
   check(layers, 'a moving piece passes over the squares, not under them')
   await shot('drill-right')
 
+  check(/^Not set by you/.test(await page.locator('.origin').innerText()) && await page.getByRole('button', { name: 'Save from here' }).isVisible(), `says the answer isn't one you set: ${(await page.locator('.origin').innerText()).replace('\n', ', ')}`)
+
   // Playing on from a position, past the end of anyone's games
   await page.getByRole('button', { name: 'Play on' }).click()
   await page.getByText('Stockfish is replying').waitFor({ timeout: 20_000 })
   const played = await lead()
+  check(/^No move set here\s+Stockfish played /.test(await page.locator('.origin.engine').innerText()), 'and says when Stockfish picks the reply')
   check(played.includes(`5. exd5 ${right} 6.`), `plays on from the position: ${played.slice(-16)}`)
   await move('e8', 'e7')
   await page.getByText('win chance').waitFor({ timeout: 20_000 })
+  check(/Stockfish's pick/.test(await page.locator('.origin.engine').innerText()), "and when it picks the move you are told to play")
+  await shot('origin-wrong')
   await solve()
   await page.getByText('Line finished').waitFor({ timeout: 20_000 })
   const misses = page.locator('.choices li')
@@ -357,6 +362,12 @@ try {
     const [fresh, tabs] = [await page.getByRole('button', { name: 'Back to drill' }).boundingBox(), await page.locator('.top').boundingBox()]
     check(fresh.y + fresh.height <= tabs.y, 'what to do next is in reach after a line')
   }
+  // The whole line can be saved once it is over, and looking at it loses nothing
+  await page.getByRole('button', { name: 'Save this line' }).click()
+  await page.getByRole('button', { name: 'Save line' }).waitFor()
+  await page.getByRole('button', { name: 'Back to drill' }).click()
+  await page.getByText('Line finished').waitFor()
+  check((await misses.count()) === 1, 'a finished line can be opened for saving, and the drill waits')
   await page.getByRole('button', { name: 'Try 6... Ke7 again' }).click()
   await page.getByText('Your move', { exact: true }).waitFor()
   check((await lead()).startsWith(played), 'trying again goes back to just before the mistake')
