@@ -1,6 +1,6 @@
 import { Chess } from 'chess.js'
 import { useEffect, useState } from 'react'
-import { BUILD_MOVES, fullLength, lineId } from '../core/lines'
+import { covers, development, fullLength, GOOD_MOVES, MAX_MOVES, MIN_MOVES } from '../core/lines'
 import { replyOdds } from '../core/model'
 import { fenOf, play, START, turnOf } from '../core/position'
 import type { Color } from '../core/types'
@@ -22,7 +22,15 @@ export interface Plan {
   atEnd?: boolean
 }
 
-/** Play both sides from an opening to the full length, then save it. */
+/** Whether your pieces are out yet, to help you see when a line is long enough. */
+function Development({ position, color }: { position: string; color: Color }) {
+  const { king, home } = development(position, color)
+  const left = [king === 'waiting' && 'Not castled yet', king === 'stuck' && "Can't castle any more", home > 0 && `${plural(home, 'piece')} still at home`].filter(Boolean)
+  if (king !== 'waiting' && !home) left.push('Knights and bishops are out, so this is a good place to stop')
+  return <p className={`small developed ${king === 'castled' && !home ? 'win' : 'muted'}`}>{king === 'castled' && 'Castled. '}{left.join(' · ')}</p>
+}
+
+/** Play both sides from an opening for as long as you like, within limits, then save it. */
 export function Builder({ plan: { color, opening, lead, sans: saved, atEnd }, done }: { plan: Plan; done: () => void }) {
   const s = useStore()
   const { evalBar, liveEngine, publicGames } = s.settings.drill
@@ -33,14 +41,17 @@ export function Builder({ plan: { color, opening, lead, sans: saved, atEnd }, do
   const { at, keys, ucis } = walk
   const key = keys[at]
   const yours = turnOf(key) === color
-  const end = fullLength(color)
+  const end = fullLength(color, MAX_MOVES)
   const full = (ply: number) => ply >= end || (ply > start && new Chess(fenOf(keys[ply])).isGameOver())
   const over = full(at)
   const playing = at >= start && !over
   const following = liveEngine && playing
   const live = useLive(key, following)
-  const line = { color, opening, start, sans: walk.sans }
-  const have = s.lines.some((l) => l.id === lineId(line))
+  const line = { color, opening, start, sans: walk.sans.slice(0, at) }
+  // A line ends with your own move, and is saved up to the position on the board.
+  const ready = at > start && (over || (!yours && at >= fullLength(color, MIN_MOVES)))
+  const have = ready && s.lines.some((l) => covers(l, line))
+  const long = over || at >= fullLength(color, GOOD_MOVES)
   const set = s.setMoves(color, key)
 
   const wantPublic = !yours && !over && publicGames
@@ -74,18 +85,22 @@ export function Builder({ plan: { color, opening, lead, sans: saved, atEnd }, do
         <WalkBar walk={walk}>{!playing ? '' : yours ? 'Your move' : "Opponent's move"}</WalkBar>
       </div>
       <section className="panel drill">
-        {over && (have ? (
+        {ready && (have ? (
           <>
-            <p className="verdict good" role="status"><strong>Line saved</strong></p>
+            <p className="verdict good" role="status"><strong>Line saved</strong>{playing && <span className="small">Play on to make it longer</span>}</p>
             <div className="row">
               <button className="primary" ref={focus} onClick={again}>Add another</button>
               <button onClick={done}>Done</button>
             </div>
           </>
         ) : (
-          <div className="row"><button className="primary" ref={focus} onClick={() => void s.addLine(line)}>Save line</button></div>
+          <div className="row save-line">
+            <button className={long ? 'primary' : ''} ref={over ? focus : undefined} onClick={() => void s.addLine(line)}>Save line</button>
+            {!over && <span className="muted small">{long ? 'Or play on' : `Or play on. ${GOOD_MOVES} moves is a good length`}</span>}
+          </div>
         ))}
-        {mine !== undefined && !(over && have) && (
+        {ready && <Development position={key} color={color} />}
+        {mine !== undefined && !have && (
           <MoveCheck position={keys[mine]} uci={ucis[mine]} san={walk.sans[mine]} check={liveEngine} takeBack={() => walk.go(mine)} />
         )}
         {playing && (
@@ -99,7 +114,8 @@ export function Builder({ plan: { color, opening, lead, sans: saved, atEnd }, do
         )}
         <div>
           <OpeningName name={opening} />
-          <p className="muted small">As {side(color)} · {over ? `All ${BUILD_MOVES} moves` : `Move ${Math.floor(at / 2) + 1} of ${BUILD_MOVES}`}</p>
+          <p className="muted small">As {side(color)} · Move {ready ? Math.ceil(at / 2) : Math.floor(at / 2) + 1}</p>
+          {!ready && at > start && <Development position={key} color={color} />}
         </div>
         <LineMoves walk={walk} />
         {playing && !yours && (

@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { findOpenings, fullLength, groupLines, lineId, POPULAR, setAt, setBy } from '../src/core/lines'
+import { covers, development, findOpenings, fullLength, groupLines, lineId, POPULAR, setAt, setBy } from '../src/core/lines'
 import { nameOpening, play, START } from '../src/core/position'
 import type { BuiltLine, Color } from '../src/core/types'
 import starts from '../src/data/starts.json'
@@ -33,8 +33,8 @@ it('offers every reply your lines have, with one answer to each, and keeps color
 })
 
 it('runs to your 6th move with either color', () => {
-  expect([falkbeer, classical].map((l) => l.sans.length)).toEqual([fullLength('w'), fullLength('w')])
-  expect(caro.sans.length).toBe(fullLength('b'))
+  expect([falkbeer, classical].map((l) => l.sans.length)).toEqual([fullLength('w', 6), fullLength('w', 6)])
+  expect(caro.sans.length).toBe(fullLength('b', 6))
 })
 
 it('groups lines by the opening they start from', () => {
@@ -60,4 +60,16 @@ it('finds openings however they are typed', () => {
   expect(findOpenings(names, 'kings gambit')[0]).toBe("King's Gambit")
   expect(findOpenings(names, 'zzz')).toEqual([])
   expect(findOpenings(names, ' ')).toEqual([])
+})
+
+it('knows a longer line from a different one', () => {
+  const longer = { ...falkbeer, sans: [...falkbeer.sans, 'O-O', 'Bd3'] }
+  expect([covers(longer, falkbeer), covers(falkbeer, falkbeer), covers(falkbeer, longer), covers(classical, falkbeer)]).toEqual([true, true, false, false])
+})
+
+it('tells how far development has got', () => {
+  const italian = after('e4', 'e5', 'Nf3', 'Nc6', 'Bc4', 'Bc5', 'O-O', 'Ke7')
+  expect(development(START, 'w')).toEqual({ king: 'waiting', home: 4 })
+  expect(development(italian, 'w')).toEqual({ king: 'castled', home: 2 })
+  expect(development(italian, 'b')).toEqual({ king: 'stuck', home: 2 })
 })

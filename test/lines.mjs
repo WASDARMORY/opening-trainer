@@ -68,7 +68,8 @@ async function run(name, setup) {
       await play(m)
     }
     await button('Save line').waitFor()
-    check(!early && (await page.getByText('All 6 moves').isVisible()), 'goes on to move 6, and ends there')
+    check(!early && (await page.getByText('8 moves is a good length').isVisible()), 'a line can be saved from move 6, or go on')
+    check(await page.getByText('Not castled yet · 2 pieces still at home').isVisible(), 'and says how far your development is')
     const save = await button('Save line').boundingBox()
     if (setup.hasTouch) check(save.y + save.height < (await page.locator('.top').boundingBox()).y, 'Save is in reach without scrolling')
     await shot('finished')
@@ -121,6 +122,20 @@ async function run(name, setup) {
     check((await group.locator('li').count()) === 2 && (await group.getByText('2... Nc6 3. f4 exf4 4. Nf3 g5 5. d4 g4 6. Bc4').isVisible()), 'lists both lines under their opening')
     await shot('list')
 
+    // A line can be made longer, which replaces it
+    const extend = group.getByRole('button', { name: /^Extend 2\.\.\. Nc6/ })
+    await extend.click()
+    await page.getByText('Play on to make it longer').waitFor()
+    const more = movesOf(`${B} gxf3 7. O-O Bg7 8. Qxf3`)
+    for (const m of more.slice(11)) await play(m)
+    check(await page.getByText('Castled.').isVisible(), 'the builder sees you have castled')
+    await shot('longer')
+    await button('Save line').click()
+    await page.getByText('Line saved').waitFor()
+    await button('Done').click()
+    await group.getByText('7. O-O Bg7 8. Qxf3').waitFor()
+    check((await group.locator('li').count()) === 2 && (await extend.count()) === 0 && (await group.getByRole('button', { name: /^Extend/ }).count()) === 1, 'a longer line takes the place of the one it extends')
+
     // Practice: the opponent plays your replies, taking turns, and your set moves are the answers
     await group.getByRole('button', { name: 'Practice' }).click()
     const one = async (moves, first) => {
@@ -150,8 +165,8 @@ async function run(name, setup) {
     check(await page.getByText('3 right').isVisible(), 'a move you needed a hint for is not counted as right')
     await shot('practiced')
     await button('Next line').click()
-    await one(b)
-    check(await page.getByText('4 right').isVisible(), 'the next line is the other one, all the way to move 6')
+    await one(more)
+    check(await page.getByText('6 right').isVisible(), 'the next line is the other one, all the way to its end')
     await button('My lines').click()
 
     // The tab you are on closes what is open, however deep

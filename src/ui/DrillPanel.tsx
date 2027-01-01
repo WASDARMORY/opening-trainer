@@ -34,7 +34,7 @@ export function DrillPanel({ mode }: { mode: Mode }) {
         <fieldset>
           <legend>Moves per line</legend>
           <Choice label="Line length" value={String(d.lineMoves)} set={(v) => void s.saveDrill({ lineMoves: Number(v) })}
-            options={['6', '8', '10', '15', '20'].map((n) => [n, n])} />
+            options={['6', '8', '10', '12', '15', '20'].map((n) => [n, n])} />
         </fieldset>
       )}
 

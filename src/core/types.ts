@@ -174,7 +174,7 @@ export interface Settings {
 }
 
 export const DEFAULT_SETTINGS: Settings = {
-  version: 2,
+  version: 3,
   username: '',
   months: 3,
   maxGames: 300,
@@ -198,7 +198,7 @@ export const DEFAULT_SETTINGS: Settings = {
     evalBar: true,
     flipped: false,
     liveEngine: true,
-    lineMoves: 6,
+    lineMoves: 8,
     keepGoing: true,
     autoReply: true,
     review: { frequency: true, cost: true, weakness: true },
@@ -223,5 +223,7 @@ export function upgradeSettings(saved: Saved = {}): Settings {
     s.openingMoves = Math.min(s.openingMoves, 6)
     s.drill.lineMoves = Math.min(s.drill.lineMoves, 6)
   }
+  // Version 3 made practice lines 8 moves unless another length was chosen.
+  if ((saved.version ?? 1) < 3 && s.drill.lineMoves === 6) s.drill.lineMoves = 8
   return s
 }

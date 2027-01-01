@@ -6,7 +6,7 @@ import {
   buildModel, lineOdds, listItems, pickedFor, pickWeighted, reachChances, replyOdds, towards, yourMoves,
   type Item, type Model, type Odds, type PublicLookup,
 } from '../core/model'
-import { lineId, setAt, setBy, type SetMove } from '../core/lines'
+import { covers, lineId, setAt, setBy, type SetMove } from '../core/lines'
 import { gameFromPgn, splitPgn } from '../core/pgn'
 import { entryId, fenOf, play, toSan, turnOf } from '../core/position'
 import { grade, newCard, reviewFromGame } from '../core/srs'
@@ -582,20 +582,22 @@ class Store {
     }
   }
 
-  /** Saves a line. Your moves in it become the answers in drills, and the opponent's the replies when you practice it. */
+  /** Saves a line, in place of any it only makes longer. Your moves in it become the answers in drills, and the opponent's the replies when you practice it. */
   async addLine(l: Pick<BuiltLine, 'color' | 'opening' | 'start' | 'sans'>) {
     const id = lineId(l)
-    if (this.lines.some((x) => x.id === id)) return
-    const line: BuiltLine = { ...l, id, createdAt: Date.now(), before: {} }
+    if (this.lines.some((x) => covers(x, l))) return
+    const shorter = this.lines.filter((x) => covers(l, x))
+    const line: BuiltLine = { ...l, id, createdAt: shorter[0]?.createdAt ?? Date.now(), before: Object.assign({}, ...shorter.map((x) => x.before)) }
     const entries: Entry[] = []
     for (const m of setBy(line)) {
       if (!m.yours) continue
       const old = this.entry(l.color, m.key)
       if (old && !this.setMoves(l.color, m.key).length) line.before[m.key] = old
       if (old?.uci !== m.uci) entries.push(this.entryFor(line, m))
+      else if (shorter.length) entries.push({ ...old, line: line.sans.slice(m.ply) })
     }
     for (const e of entries) await this.putEntry(e)
-    await this.saveLines([...this.lines, line])
+    await this.saveLines(shorter.length ? this.lines.flatMap((x) => (x === shorter[0] ? [line] : shorter.includes(x) ? [] : [x])) : [...this.lines, line])
   }
 
   /** Removes a line and puts back what it replaced. Returns a way to undo that. */

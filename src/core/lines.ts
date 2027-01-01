@@ -1,10 +1,39 @@
-import { play, START, turnOf } from './position'
+import { Chess, type Square } from 'chess.js'
+import { fenOf, play, START, turnOf } from './position'
 import type { BuiltLine, Color } from './types'
 
-/** Built lines always run to this move. */
-export const BUILD_MOVES = 6
+/** A built line can be saved from this move on, is usually long enough at the next, and has to end at the last. */
+export const MIN_MOVES = 6
+export const GOOD_MOVES = 8
+export const MAX_MOVES = 12
 /** How many half-moves that is: a line ends with your own move. */
-export const fullLength = (color: Color) => BUILD_MOVES * 2 - (color === 'w' ? 1 : 0)
+export const fullLength = (color: Color, moves: number) => moves * 2 - (color === 'w' ? 1 : 0)
+
+export interface Development {
+  king: 'castled' | 'waiting' | 'stuck'
+  /** Knights and bishops that haven't moved. */
+  home: number
+}
+
+/** How far a side has got with castling and bringing its pieces out. */
+export function development(key: string, color: Color): Development {
+  const board = new Chess(fenOf(key))
+  const rank = color === 'w' ? 1 : 8
+  const is = (file: string, type: string) => {
+    const p = board.get(`${file}${rank}` as Square)
+    return p?.type === type && p.color === color
+  }
+  const may = [...key.split(' ')[2]].some((c) => c !== '-' && (c < 'a') === (color === 'w'))
+  return {
+    king: may ? 'waiting' : ['b', 'c', 'g', 'h'].some((f) => is(f, 'k')) ? 'castled' : 'stuck',
+    home: [is('b', 'n'), is('g', 'n'), is('c', 'b'), is('f', 'b')].filter(Boolean).length,
+  }
+}
+
+type Path = Pick<BuiltLine, 'color' | 'start' | 'sans'>
+/** Whether a line has all the moves of another, and maybe more after them. */
+export const covers = (long: Path, short: Path) =>
+  long.color === short.color && long.start === short.start && long.sans.length >= short.sans.length && short.sans.every((m, i) => m === long.sans[i])
 
 /** The same moves from the same opening are the same line. */
 export const lineId = (l: Pick<BuiltLine, 'color' | 'start' | 'sans'>) => `${l.color}|${l.start}|${l.sans.join(' ')}`

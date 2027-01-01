@@ -37,7 +37,8 @@ at the first mistake, so once you fix it, the next one further on gets found.
 play, then the one master players choose most, then Stockfish's favorite. You can override any of them on the **Repertoire** page.
 
 **Building lines.** *My lines*, on the **Repertoire** page, lets you pick an opening and play both
-sides from there to move 6. Your moves become the answers in drills; the opening's
+sides from there. A line can be saved from move 6 on and run to move 12; 8 is usually enough, and the
+builder says whether you have castled and brought your pieces out. **Extend** makes a saved line longer. Your moves become the answers in drills; the opening's
 own moves are not set. Your opponent's moves are only followed when you **Practice** a line. Other drills
 ignore them when choosing a reply, so you also meet what your lines don't cover. Removing a line puts back what it replaced.
 Stockfish shows its three best moves as you go and keeps looking deeper, and each of your moves is
@@ -62,7 +63,7 @@ The drill page opens on what to run and its options. Nothing starts until you pr
   round again until you get them right.
 - *Review* shows one mistake at a time on a spaced schedule: whatever has come round again, plus
   the 10 most important new ones each day. You can change that number in the options.
-- *Play the line* plays an opening against you with realistic replies, for 6 moves unless you choose more in the options. Once
+- *Play the line* plays an opening against you with realistic replies, for 8 moves unless you choose another length in the options. Once
   nobody's games reach the position, Stockfish picks from its best replies; you can turn that
   off. When a line ends, the moves you missed are listed, each with a way to try it again.
   The sign above the board says whether the drill is following moves you set. Yellow means you have
