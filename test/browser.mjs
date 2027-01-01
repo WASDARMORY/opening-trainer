@@ -645,6 +645,20 @@ try {
 
   const wide = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)
   check(wide <= 0, 'no sideways scrolling')
+  // Home Screen icon: in the page itself, and every other place a phone may look
+  const icons = await page.evaluate(async () => {
+    const size = async (src) => { const i = new Image(); i.src = src; await i.decode(); return `${i.naturalWidth}x${i.naturalHeight}` }
+    const at = document.querySelector('link[rel=manifest]').href
+    const list = (await (await fetch(at)).json()).icons
+    return {
+      touch: document.querySelector('link[rel=apple-touch-icon]').href.slice(0, 22), touchSize: await size(document.querySelector('link[rel=apple-touch-icon]').href),
+      list: await Promise.all(list.map(async (i) => i.sizes === (await size(new URL(i.src, at))) && i.sizes)),
+      named: await Promise.all(['apple-touch-icon.png', 'apple-touch-icon-precomposed.png'].map((n) => size(new URL(n, at)))),
+    }
+  })
+  check(icons.touch === 'data:image/png;base64,' && icons.touchSize === '180x180' && icons.named.every((n) => n === '180x180') && icons.list.every(Boolean) && icons.list.includes('180x180'),
+    'the Home Screen icon is there wherever an iPhone looks for it')
+
   // Installed app: opens offline, and Stockfish still answers
   if (phone) {
     for (const standalone of [false, true]) {

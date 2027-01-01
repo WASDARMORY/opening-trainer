@@ -1,4 +1,4 @@
-import { copyFileSync, mkdirSync } from 'node:fs'
+import { copyFileSync, mkdirSync, readFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import react from '@vitejs/plugin-react'
@@ -23,6 +23,25 @@ function copyEngine() {
   }
 }
 
+/**
+ * Builds the Home Screen icon into the page. iPhones show a plain letter when they
+ * fail to fetch it while adding the app, and this leaves nothing to fetch.
+ */
+function inlineHomeIcon() {
+  return {
+    name: 'inline-home-icon',
+    transformIndexHtml: {
+      order: 'post' as const,
+      handler(html: string) {
+        const icon = readFileSync(resolve(root, 'public/apple-touch-icon.png')).toString('base64')
+        const out = html.replace(/href="[^"]*apple-touch-icon\.png"/, `href="data:image/png;base64,${icon}"`)
+        if (out === html) throw new Error('No Home Screen icon in index.html')
+        return out
+      },
+    },
+  }
+}
+
 export default defineConfig({
   base: './',
   define: {
@@ -33,6 +52,7 @@ export default defineConfig({
   },
   plugins: [
     copyEngine(),
+    inlineHomeIcon(),
     react(),
     // Makes the site installable and keeps it working offline, engine included.
     VitePWA({
@@ -56,8 +76,9 @@ export default defineConfig({
         background_color: '#eef1f4',
         theme_color: '#1f5fae',
         icons: [
-          { src: 'icon-192.png', sizes: '192x192', type: 'image/png' },
-          { src: 'icon-512.png', sizes: '512x512', type: 'image/png' },
+          { src: 'apple-touch-icon.png', sizes: '180x180', type: 'image/png', purpose: 'any' },
+          { src: 'icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
+          { src: 'icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
           { src: 'icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
         ],
       },
