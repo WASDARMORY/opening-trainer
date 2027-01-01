@@ -1,3 +1,4 @@
+import type { Item } from './model'
 import { familyOf } from './position'
 import type { Color, Entry, Game } from './types'
 
@@ -25,6 +26,19 @@ export function summarize(games: Game[], openingMoves: number): Summary {
     mistakeRate: games.filter((g) => g.analysis?.mistake).length / n,
     cleanMoves: games.reduce((sum, g) => sum + cleanMoves(g, openingMoves), 0) / n,
   }
+}
+
+/** A handful of games either way is luck, so only a clear change counts as one. */
+const CLEAR = 0.15
+const ENOUGH = 20
+
+export type Trend = 'better' | 'worse' | 'same'
+
+/** Whether mistakes are getting rarer, or null without enough games to say. */
+export function trend(recent: Summary, before: Summary): Trend | null {
+  if (recent.games < ENOUGH || before.games < ENOUGH) return null
+  const change = recent.mistakeRate - before.mistakeRate
+  return change <= -CLEAR ? 'better' : change >= CLEAR ? 'worse' : 'same'
 }
 
 export interface Period extends Summary {
@@ -99,6 +113,20 @@ export function byOpening(games: Game[], openingMoves: number): OpeningRow[] {
       ...summarize(list, openingMoves),
     }))
     .sort((a, b) => b.games - a.games)
+}
+
+/** The opening where mistakes you haven't learned yet have come up in the most games. */
+export function workOn(items: Item[], rows: OpeningRow[]): OpeningRow | undefined {
+  const games = new Map<string, number>()
+  for (const { entry, correction, status } of items) {
+    if (status === 'known') continue
+    for (const g of correction.mistakes.flatMap((m) => m.games)) {
+      const id = `${entry.color}|${familyOf(g.opening)}`
+      games.set(id, (games.get(id) ?? 0) + 1)
+    }
+  }
+  const count = (r: OpeningRow) => games.get(`${r.color}|${r.family}`) ?? 0
+  return rows.filter(count).sort((a, b) => count(b) - count(a))[0]
 }
 
 export interface Session {

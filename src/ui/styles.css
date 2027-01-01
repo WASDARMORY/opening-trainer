@@ -215,9 +215,14 @@ th:last-child, td:last-child { padding-right: 0; }
 .rows li { display: grid; min-width: 0; padding: 8px 0; border-bottom: 1px solid var(--line); }
 .choices li:last-child, .rows li:last-child { border-bottom: 0; }
 
-.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
-.tile { gap: 2px; }
-.tile b { font-size: 1.9rem; line-height: 1.2; font-weight: 600; }
+.pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 12px; }
+h2.good { color: var(--good); }
+.figures { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.figures p { display: grid; font-size: .9rem; line-height: 1.35; }
+.figures b { font-size: 1.9rem; line-height: 1.2; font-weight: 600; }
+.learned { display: flex; gap: 2px; height: 10px; border-radius: 5px; overflow: hidden; background: var(--line); }
+.learned i { background: var(--good); }
+.learned .part { background: color-mix(in srgb, var(--good) 50%, var(--card)); }
 .chart { position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 8px; padding-top: 32px; }
 .chart .axis { position: relative; height: 180px; width: 2.6em; font-size: .8rem; color: var(--muted); font-variant-numeric: tabular-nums; }
 .chart .axis span { position: absolute; right: 0; translate: 0 50%; }
@@ -315,9 +320,8 @@ summary { cursor: pointer; color: var(--accent); padding: 6px 0; }
   .sticky { position: static; }
   .sheet { margin: auto 0 0; width: 100%; max-width: 100%; border-radius: 16px 16px 0 0; border-width: 1px 0 0; }
   .sheet-body { padding-bottom: calc(24px + env(safe-area-inset-bottom)); }
-  .tiles { grid-template-columns: 1fr 1fr; gap: 8px; }
-  .tile { gap: 2px; }
-  .tile b { font-size: 1.6rem; }
+  .pair { gap: 8px; }
+  .pair .tile-button { padding-inline: 12px; }
   /* Every other label, counted from the latest, so they don't run together. */
   .days span:nth-last-child(even) { visibility: hidden; }
 }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { buildModel } from '../src/core/model'
-import { byOpening, cleanMoves, periods, sessionFor, studied, summarize } from '../src/core/progress'
+import { buildModel, type Item } from '../src/core/model'
+import { byOpening, cleanMoves, periods, sessionFor, studied, summarize, trend, workOn } from '../src/core/progress'
 import type { Entry, Review } from '../src/core/types'
 import { checked, DAY, game, NOW } from './helpers'
 
@@ -39,6 +39,29 @@ describe('progress', () => {
       { at: 3, ok: true, from: 'game' }, { at: 4, ok: false, from: 'game' },
     ])
     expect(studied([e, entry('y', [{ at: 5, ok: true, from: 'game' }])])).toEqual({ right: 1, wrong: 1 })
+  })
+
+  it('only calls a clear change, over enough games, a change', () => {
+    const s = (games: number, mistakeRate: number) => ({ games, mistakeRate, cleanMoves: 4 })
+    expect(trend(s(30, 0.3), s(30, 0.6))).toBe('better')
+    expect(trend(s(30, 0.6), s(30, 0.3))).toBe('worse')
+    expect(trend(s(30, 0.5), s(30, 0.6))).toBe('same')
+    expect(trend(s(30, 0.3), s(12, 0.6))).toBeNull()
+    expect(trend(s(8, 0), s(0, 0))).toBeNull()
+  })
+
+  it('suggests the opening with the most mistakes left to learn', () => {
+    const italian = Array.from({ length: 3 }, () => checked(game(ITALIAN, { color: 'b' }), 9))
+    const french = Array.from({ length: 2 }, () => checked(game('1. e4 e6 2. d4 h6', { color: 'b' }), 3))
+    const rows = byOpening([...italian, ...french], 12)
+    const item = (games: typeof italian, status: Item['status']) =>
+      ({ entry: { color: 'b' }, status, correction: { mistakes: [{ games }] } }) as unknown as Item
+    const family = (...items: Item[]) => workOn(items, rows)?.family
+    const [first, second] = [rows[0].family, rows[1].family]
+    expect(first).not.toBe(second)
+    expect(family(item(french, 'new'), item(italian, 'missed'))).toBe(first)
+    expect(family(item(french, 'new'), item(italian, 'known'))).toBe(second)
+    expect(family(item(french, 'known'), item(italian, 'known'))).toBeUndefined()
   })
 
   it('scores each opening by color', () => {

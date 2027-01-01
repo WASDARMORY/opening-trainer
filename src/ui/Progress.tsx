@@ -1,14 +1,21 @@
 import { useState } from 'react'
-import { byOpening, periods, studied, summarize, type Period } from '../core/progress'
+import { byOpening, periods, studied, summarize, trend, workOn, type Period, type Trend } from '../core/progress'
 import type { Status } from '../core/srs'
 import type { Color } from '../core/types'
 import { useStore } from '../services/store'
+import { Icon } from './Icon'
 import { NothingYet } from './NothingYet'
 import { Choice, pct, plural, StatusTag } from './parts'
 
-const RECENT = 20
+const RECENT = 30
 const WEEK = 7 * 86_400_000
 const STATUSES: Status[] = ['known', 'learning', 'new', 'missed', 'forgotten']
+const CHANGE: Record<Trend, string> = {
+  better: 'Fewer opening mistakes lately',
+  worse: 'More opening mistakes lately',
+  same: 'About as many mistakes as before',
+}
+const side = (c: Color) => (c === 'w' ? 'White' : 'Black')
 
 export function Progress({ see, importGames }: { see: (color: Color, family: string) => void; importGames: () => void }) {
   const s = useStore()
@@ -23,7 +30,7 @@ export function Progress({ see, importGames }: { see: (color: Color, family: str
   const games = s.checkedGames.filter((g) => fits(g.color))
   const recent = summarize(games.slice(0, RECENT), moves)
   const before = summarize(games.slice(RECENT, RECENT * 2), moves)
-  const compare = before.games >= RECENT / 2
+  const change = trend(recent, before)
 
   const entries = [...s.entries.values()].filter((e) => fits(e.color))
   const real = studied(entries)
@@ -33,26 +40,59 @@ export function Progress({ see, importGames }: { see: (color: Color, family: str
   const items = s.items().filter((i) => fits(i.entry.color))
   const { by, list } = periods(games, moves)
   const openings = byOpening(games, moves)
+  const next = workOn(items, openings)
+  const count = (status: Status) => items.filter((i) => i.status === status).length
+  const known = count('known')
+  const learning = count('learning')
 
   return (
     <>
-      <div className="row">
+      <div className="bar-row">
         <Choice label="Color" value={color} set={setColor} options={[['both', 'Both'], ['w', 'White'], ['b', 'Black']]} />
       </div>
       {!games.length ? (
         <p className="muted">No checked games with this color.</p>
       ) : (
         <>
-          <div className="tiles">
-            <Tile label="Games with a mistake" value={pct(recent.mistakeRate)}
-              note={compare ? `Last ${recent.games}, was ${pct(before.mistakeRate)}` : `Last ${plural(recent.games, 'game')}`} />
-            <Tile label="Good opening moves" value={`${recent.cleanMoves.toFixed(1)} of ${moves}`}
-              note={compare ? `Last ${recent.games}, was ${before.cleanMoves.toFixed(1)}` : 'Before the first mistake'} />
-            <Tile label="Drills that paid off" value={tests ? `${real.right} of ${tests}` : 'None yet'}
-              note="Right in real games" />
-            <Tile label="Drills this week" value={String(drills.length)}
-              note={drills.length ? `${pct(drills.filter((h) => h.ok).length / drills.length)} right first time` : 'Last 7 days'} />
+          <div className="pair">
+            <section className="panel">
+              <h2 className={change === 'better' ? 'good' : undefined}>{change ? CHANGE[change] : `Your last ${plural(recent.games, 'game')}`}</h2>
+              <div className="figures">
+                <Figure value={pct(recent.mistakeRate)} label="of games had a mistake" was={change && pct(before.mistakeRate)} />
+                <Figure value={`${recent.cleanMoves.toFixed(1)} of ${moves}`} label="good moves to start" was={change && before.cleanMoves.toFixed(1)} />
+              </div>
+              {change && <p className="muted small">Your last {recent.games} games against the {before.games} before</p>}
+            </section>
+            {next && (
+              <button className="tile-button" onClick={() => see(next.color, next.family)}>
+                <span>
+                  <span className="muted small">Work on this next</span>
+                  <strong>{next.family}</strong>
+                  <span className="muted small">as {side(next.color)}, mistakes in {Math.round(next.mistakeRate * next.games)} of {plural(next.games, 'game')}</span>
+                </span>
+                <Icon name="forward" />
+              </button>
+            )}
           </div>
+
+          <section className="panel">
+            <h2>{items.length ? `${known} of ${plural(items.length, 'mistake')} learned` : 'No mistakes to learn from yet'}</h2>
+            {items.length > 0 && (
+              <>
+                <div className="learned" role="img" aria-label={`${known} known, ${learning} being learned, ${items.length - known - learning} to go`}>
+                  <i style={{ width: `${(known / items.length) * 100}%` }} />
+                  <i className="part" style={{ width: `${(learning / items.length) * 100}%` }} />
+                </div>
+                <p className="counts">
+                  {STATUSES.map((status) => [status, count(status)] as const)
+                    .filter(([, n]) => n > 0)
+                    .map(([status, n]) => <span key={status}><strong>{n}</strong> <StatusTag status={status} /></span>)}
+                </p>
+              </>
+            )}
+            {drills.length > 0 && <p className="small">{plural(drills.length, 'drill')} this week, {pct(drills.filter((h) => h.ok).length / drills.length)} right first time.</p>}
+            {tests > 0 && <p className="small">In real games after drilling, you got {real.right} of {tests} right.</p>}
+          </section>
 
           <section className="panel">
             <h2>Mistakes by {by}</h2>
@@ -80,16 +120,6 @@ export function Progress({ see, importGames }: { see: (color: Color, family: str
           </section>
 
           <section className="panel">
-            <h2>Your mistakes</h2>
-            <p className="counts">
-              {STATUSES.map((status) => [status, items.filter((i) => i.status === status).length] as const)
-                .filter(([, n]) => n > 0)
-                .map(([status, n]) => <span key={status}><strong>{n}</strong> <StatusTag status={status} /></span>)}
-              {!items.length && 'No mistakes to learn from yet.'}
-            </p>
-          </section>
-
-          <section className="panel">
             <h2>By opening</h2>
             <table>
               <thead>
@@ -100,10 +130,10 @@ export function Progress({ see, importGames }: { see: (color: Color, family: str
               </thead>
               <tbody>
                 {(all ? openings : openings.slice(0, 8)).map((o) => {
-                  const side = <small className="side-note">as {o.color === 'w' ? 'White' : 'Black'}</small>
+                  const as = <small className="side-note">as {side(o.color)}</small>
                   return (
                   <tr key={o.color + o.family}>
-                    <td>{o.mistakeRate > 0 ? <button className="to-mistakes" onClick={() => see(o.color, o.family)}><span>{o.family}</span> {side}</button> : <>{o.family} {side}</>}</td>
+                    <td>{o.mistakeRate > 0 ? <button className="to-mistakes" onClick={() => see(o.color, o.family)}><span>{o.family}</span> {as}</button> : <>{o.family} {as}</>}</td>
                     <td className="num">{o.games}</td>
                     <td className="num">{pct(o.score)}</td>
                     <td className="num">{pct(o.mistakeRate)}</td>
@@ -121,12 +151,12 @@ export function Progress({ see, importGames }: { see: (color: Color, family: str
   )
 }
 
-const Tile = (p: { label: string; value: string; note: string }) => (
-  <section className="panel tile">
-    <span className="small">{p.label}</span>
+const Figure = (p: { value: string; label: string; was: string | null }) => (
+  <p>
     <b>{p.value}</b>
-    <small>{p.note}</small>
-  </section>
+    <span>{p.label}</span>
+    {p.was && <small>was {p.was}</small>}
+  </p>
 )
 
 /** Share of games with a mistake in each period. The table below it has the same numbers. */
