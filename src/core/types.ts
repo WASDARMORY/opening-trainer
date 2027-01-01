@@ -139,8 +139,6 @@ export interface DrillSettings {
   /** Positions never drilled before that Review brings in each day. */
   newPerDay: number
   evalBar: boolean
-  /** Show every board from the opponent's side. */
-  flipped: boolean
   /** Show Stockfish's best moves, as it finds them, while you build a line. */
   liveEngine: boolean
   /** How many moves a practice line can run. */
@@ -196,7 +194,6 @@ export const DEFAULT_SETTINGS: Settings = {
     dueOnly: true,
     newPerDay: 10,
     evalBar: true,
-    flipped: false,
     liveEngine: true,
     lineMoves: 8,
     keepGoing: true,

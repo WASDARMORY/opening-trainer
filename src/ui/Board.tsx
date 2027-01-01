@@ -3,7 +3,6 @@ import { useEffect, useMemo, useState, type CSSProperties } from 'react'
 import { Chessboard } from 'react-chessboard'
 import { fenOf, play } from '../core/position'
 import type { Color, Live } from '../core/types'
-import { useStore } from '../services/store'
 import { EvalBar } from './EvalBar'
 
 export interface Arrow {
@@ -15,6 +14,7 @@ interface Props {
   position: string
   /** The side you play, at the bottom unless the board is flipped. */
   color: Color
+  flipped: boolean
   /** Called with a legal move in UCI. Leave out for a board you can only look at. */
   onMove?: (uci: string) => void
   last?: string
@@ -27,8 +27,7 @@ interface Props {
 
 const TONES = { good: '#2f9e5b', bad: '#d4483b' }
 
-export function Board({ position, color, onMove, last, arrows = [], evalAt = position, live }: Props) {
-  const { flipped } = useStore().settings.drill
+export function Board({ position, color, flipped, onMove, last, arrows = [], evalAt = position, live }: Props) {
   const bottom: Color = (color === 'w') === flipped ? 'b' : 'w'
   const [picked, setPicked] = useState<string | null>(null)
   useEffect(() => setPicked(null), [position, onMove === undefined])
