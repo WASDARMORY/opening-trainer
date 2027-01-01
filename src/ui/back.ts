@@ -30,7 +30,8 @@ export const restoreScroll = (e: PopStateEvent) =>
  * when it opens; leave closes it the same way a swipe back would.
  */
 export function useLayer(close: () => void) {
-  const depth = useRef(0)
+  // Coming back to a step with something open on it, the next step back closes it.
+  const depth = useRef(now().layer ?? 0)
   const leaving = useRef(false)
   const latest = useRef(close)
   latest.current = close

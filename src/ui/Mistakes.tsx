@@ -5,7 +5,7 @@ import { purpose } from '../core/purpose'
 import type { Color } from '../core/types'
 import { useStore } from '../services/store'
 import type { Spot } from './App'
-import { useLayer } from './back'
+import { keep, kept, useLayer } from './back'
 import { Board } from './Board'
 import { Icon } from './Icon'
 import { NothingYet } from './NothingYet'
@@ -22,24 +22,42 @@ interface Props {
   open: (spot: Spot) => void
 }
 
+const PAGE = 30
+
+interface Setup {
+  color: Color | 'both'
+  family: string
+  /** Whether to list what you have learned, or null for whichever there is. */
+  learned: boolean | null
+  picked: string | null
+  shown: number
+}
+
 export function Mistakes({ start, only, importGames, back, open }: Props) {
   const s = useStore()
-  const [color, setColor] = useState<Color | 'both'>(only?.color ?? 'both')
-  const [family, setFamily] = useState(only?.family ?? '')
+  const [setup, setSetup] = useState<Setup>(() => kept<Setup>() ?? {
+    color: only?.color ?? 'both', family: only?.family ?? '', learned: null, picked: start || null, shown: PAGE,
+  })
+  const { color, family, picked, shown } = setup
+  const set = (change: Partial<Setup>) => setSetup((was) => ({ ...was, ...change }))
   const phone = usePhone()
-  const [picked, setPicked] = useState<string | null>(start || null)
-  const layer = useLayer(() => setPicked(null))
+  const layer = useLayer(() => set({ picked: null }))
   const all = s.items().filter((i) => color === 'both' || i.entry.color === color)
   const families = [...new Set(all.flatMap(openingsOf))].sort()
-  const items = all.filter((i) => !family || openingsOf(i).includes(family))
+  const matching = all.filter((i) => !family || openingsOf(i).includes(family))
+  const known = matching.filter((i) => i.status === 'known')
+  const wanted = matching.find((i) => i.entry.id === picked)
+  const learned = known.length > 0 && (setup.learned ?? (wanted ? wanted.status === 'known' : known.length === matching.length))
+  const items = learned ? known : matching.filter((i) => i.status !== 'known')
   const item = items.find((i) => i.entry.id === picked) ?? (phone ? undefined : items[0])
 
   if (!s.items().length)
     return <NothingYet importGames={importGames} />
 
+  const leave = (spot: Spot) => { keep({ ...setup, learned }); open(spot) }
   const pick = (id: string) => {
     if (phone) layer.enter()
-    setPicked(id)
+    set({ picked: id })
     if (phone) scrollTo({ top: 0 })
   }
 
@@ -48,37 +66,48 @@ export function Mistakes({ start, only, importGames, back, open }: Props) {
     return (
       <>
         <div className="bar-row"><button className="crumb" onClick={start ? back : layer.leave}><Icon name="back" /> {start ? 'Games' : 'All mistakes'}</button></div>
-        <Detail key={item.entry.id} item={item} open={open} />
+        <Detail key={item.entry.id} item={item} open={leave} />
       </>
     )
 
   return (
     <>
       <div className="bar-row">
-        <Choice label="Color" value={color} set={setColor} options={[['both', 'Both'], ['w', 'White'], ['b', 'Black']]} />
-        <select aria-label="Opening" value={families.includes(family) ? family : ''} onChange={(e) => setFamily(e.target.value)}>
+        <Choice label="Color" value={color} set={(v) => set({ color: v, shown: PAGE })} options={[['both', 'Both'], ['w', 'White'], ['b', 'Black']]} />
+        <select aria-label="Opening" value={families.includes(family) ? family : ''} onChange={(e) => set({ family: e.target.value, shown: PAGE })}>
           <option value="">All openings</option>
           {families.map((f) => <option key={f}>{f}</option>)}
         </select>
       </div>
       <div className="split list-first">
-        <ol className="list">
-          {items.map((i) => (
-            <li key={i.entry.id}>
-              <button aria-pressed={i === item} onClick={() => pick(i.entry.id)}>
-                <span className="fix">
-                  <s>{numbered([i.correction.mistakes[0].mistake.san], i.correction.ply)}</s>
-                  <strong>{i.entry.san}</strong>
-                  {i.status !== 'new' && <StatusTag status={i.status} />}
-                </span>
-                <span className="muted small opening">{i.correction.opening}</span>
-                <span className="small">{plural(i.times, 'game')} · −{Math.round(i.cost)}% win chance</span>
-              </button>
-            </li>
-          ))}
-          {!items.length && <li className="muted">Nothing matches.</li>}
-        </ol>
-        {item && <Detail key={item.entry.id} item={item} open={open} />}
+        <div className="side">
+          {known.length > 0
+            ? <Choice label="Progress" value={learned ? 'yes' : 'no'} set={(v) => set({ learned: v === 'yes', shown: PAGE })}
+                options={[['no', `To learn (${matching.length - known.length})`], ['yes', `Learned (${known.length})`]]} />
+            : <h2>{matching.length} to learn</h2>}
+          {items.length > 1 && <p className="muted small">{!learned && 'Most important first. '}% is win chance lost.</p>}
+          <ol className="list">
+            {items.slice(0, shown).map((i) => (
+              <li key={i.entry.id}>
+                <button aria-pressed={i === item} onClick={() => pick(i.entry.id)}>
+                  <span className="fix">
+                    <s>{numbered([i.correction.mistakes[0].mistake.san], i.correction.ply)}</s>
+                    <strong>{i.entry.san}</strong>
+                    {i.status !== 'new' && !learned && <StatusTag status={i.status} />}
+                  </span>
+                  <span className="muted small opening">{i.correction.opening}</span>
+                  <span className="price small">
+                    <strong className="bad">−{Math.round(i.cost)}%</strong>
+                    <span className="muted">{plural(i.times, 'game')}</span>
+                  </span>
+                </button>
+              </li>
+            ))}
+            {!items.length && <li className="muted">{known.length ? 'Nothing left to learn here.' : 'Nothing matches.'}</li>}
+          </ol>
+          {items.length > shown && <button onClick={() => set({ shown: shown + 50 })}>Show more</button>}
+        </div>
+        {item && <Detail key={item.entry.id} item={item} open={leave} />}
       </div>
     </>
   )
