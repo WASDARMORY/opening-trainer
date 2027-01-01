@@ -83,6 +83,7 @@ try {
   const lead = () => page.evaluate(() => [...document.querySelectorAll('.more p')].map((p) => p.textContent).find((t) => t.startsWith('1. ')) ?? '')
   const options = async (change) => {
     await page.getByRole('button', { name: 'Drill options' }).click()
+    await page.getByText('More options').click()
     await change()
     await page.getByRole('button', { name: 'Close' }).click()
   }
@@ -240,9 +241,11 @@ try {
   const own = page.getByRole('switch', { name: 'My games' })
   const pub = page.getByRole('switch', { name: 'Public games' })
   await page.getByRole('button', { name: 'Drill options' }).click()
+  await shot('options')
+  await page.getByText('More options').click()
   await pub.click()
   await own.click()
-  await shot('options')
+  await shot('options-more')
   check((await pub.isChecked()) && !(await own.isChecked()), 'turning off the last source switches to the other one')
   await own.click()
   await pub.click()

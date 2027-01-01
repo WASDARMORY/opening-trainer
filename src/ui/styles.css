@@ -150,6 +150,7 @@ th.num { white-space: nowrap; }
 .line-moves button { min-height: 36px; padding: 4px 6px; border: 0; background: none; color: var(--muted); font-variant-numeric: tabular-nums; }
 .line-moves button[aria-current] { background: var(--sq-picked); color: #17202b; font-weight: 600; }
 .more summary { font-size: .9rem; }
+.more .settings-panel { padding-top: 8px; color: var(--ink); font-size: 1rem; }
 .more > div { display: grid; gap: 8px; font-size: .925rem; color: var(--muted); overflow-wrap: anywhere; justify-items: start; }
 .sheet { width: min(460px, 100%); max-height: 85dvh; padding: 0; border: 1px solid var(--line); border-radius: 16px; background: var(--card); color: var(--ink); overflow-y: auto; overscroll-behavior: contain; }
 .sheet::backdrop { background: rgb(10 15 20 / .5); }
@@ -221,6 +222,11 @@ summary { cursor: pointer; color: var(--accent); padding: 6px 0; }
   .progress + .page, .notice.bad + .page { padding-top: 8px; }
   .progress, .notice.bad { padding: calc(4px + env(safe-area-inset-top)) 12px 4px; flex-wrap: nowrap; font-size: .875rem; }
   .progress progress { min-width: 40px; }
+  /* Big enough for a thumb. */
+  .switch { padding: 10px 0; }
+  .switch + .switch { margin-top: -8px; }
+  summary { padding: 10px 0; }
+  .quiet { min-height: 40px; padding-inline: 12px; }
   /* Tabs sit at the bottom, in reach of a thumb. */
   .top { position: fixed; inset: auto 0 0; z-index: 5; padding: 0 max(4px, env(safe-area-inset-right)) env(safe-area-inset-bottom) max(4px, env(safe-area-inset-left)); border: 0; border-top: 1px solid var(--line); }
   .top h1 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }

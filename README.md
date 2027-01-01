@@ -53,7 +53,7 @@ little data.
   nobody's games reach the position, Stockfish picks from its best replies; you can turn that
   off. **Play on** starts a line from the position you just solved.
 
-The options button above the board switches the opponent source (your games, public games or both)
+The options button above the board sets the color, opening and length. **More options** there switches the opponent source (your games, public games or both)
 and what gets priority: how often you face it, how costly your mistake is, how poorly you
 know it. Each mode keeps its own priorities. The eval bar can be hidden there too. After a
 mistake, it shows the position your move would have led to.
