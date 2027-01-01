@@ -8,7 +8,7 @@ import { store, useStore } from '../services/store'
 import { Board } from './Board'
 import { LiveLines, MoveCheck, useLive } from './LiveEngine'
 import { focus, OddsTable, OpeningName, plural, Switch } from './parts'
-import { LineMoves, useWalk, WalkBar } from './Walk'
+import { LineMoves, useFlip, useWalk, WalkBar } from './Walk'
 
 export const side = (c: Color) => (c === 'w' ? 'White' : 'Black')
 
@@ -41,6 +41,7 @@ export function Builder({ plan: { color, opening, lead, sans: saved, atEnd, whol
   const [, redraw] = useState(0)
   const start = lead.length
   const walk = useWalk('build', START, sans, start, atEnd ? sans.length : start)
+  const flip = useFlip()
   const { at, keys, ucis } = walk
   const key = keys[at]
   const yours = turnOf(key) === color
@@ -86,9 +87,9 @@ export function Builder({ plan: { color, opening, lead, sans: saved, atEnd, whol
   return (
     <div className="split">
       <div className="stage">
-        <Board position={key} color={color} last={ucis[at - 1]} evalAt={evalBar ? key : null} live={following ? live : undefined}
+        <Board flipped={flip.flipped} position={key} color={color} last={ucis[at - 1]} evalAt={evalBar ? key : null} live={following ? live : undefined}
           onMove={playing ? add : undefined} />
-        <WalkBar walk={walk}>{!playing ? '' : yours ? 'Your move' : "Opponent's move"}</WalkBar>
+        <WalkBar walk={walk} flip={flip}>{!playing ? '' : yours ? 'Your move' : "Opponent's move"}</WalkBar>
       </div>
       <section className="panel drill">
         {ready && (have ? (

@@ -10,7 +10,7 @@ import { Board } from './Board'
 import { answerSign, countSet, firstUnset, Origin, planFrom, useHost, type From, type Sign } from './DrillHost'
 import { listPicked } from './Openings'
 import { focus, More, OddsTable, OpeningName, plural } from './parts'
-import { MoreWhy, useWalk, useWhy, WalkBar, Why } from './Walk'
+import { MoreWhy, useFlip, useWalk, useWhy, WalkBar, Why } from './Walk'
 
 interface Line {
   color: Color
@@ -127,6 +127,7 @@ export function LineDrill({ from, back, built }: { from: Spot | null; back: () =
     wrong && { color: line.color, key, ply, bad: wrong.uci, good: wrong.right, punish: wrong.punish },
   )
   const walk = useWalk(`${round}|${ply}|${wrong?.uci}`, START, [...line.sans, ...(wrong ? moves : [])], ply)
+  const flip = useFlip(round)
   const live = walk.at === ply
 
   const move = async (uci: string) => {
@@ -201,11 +202,11 @@ export function LineDrill({ from, back, built }: { from: Spot | null; back: () =
     <div className="split">
       <Origin sign={sign()} />
       <div className="stage">
-        <Board position={walk.keys[walk.at]} color={line.color} last={walk.ucis[walk.at - 1]}
+        <Board flipped={flip.flipped} position={walk.keys[walk.at]} color={line.color} last={walk.ucis[walk.at - 1]}
           arrows={wrong && live ? [{ uci: wrong.uci, tone: 'bad' }, { uci: wrong.right, tone: 'good' }] : []}
           evalAt={!d.evalBar ? null : wrong && live ? (play(key, wrong.uci)?.key ?? key) : walk.keys[walk.at]}
           onMove={yours && !over && !checking && live ? (u) => void move(u) : undefined} />
-        <WalkBar walk={walk} play={wrong ? 'Show why' : undefined}>
+        <WalkBar walk={walk} flip={flip} play={wrong ? 'Show why' : undefined}>
           {!live ? '' : wrong ? <span className="todo">Play <strong>{right}</strong></span> : over ? '' : checking ? 'Checking…' : !yours ? 'Opponent to move…' : 'Your move'}
         </WalkBar>
       </div>

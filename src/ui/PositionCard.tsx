@@ -9,7 +9,7 @@ import type { Spot } from './App'
 import { Board, type Arrow } from './Board'
 import { answerSign, Origin, planFrom, useHost, type Sign } from './DrillHost'
 import { focus, More, OpeningName, pct, plural, points, SOURCE, StatusTag } from './parts'
-import { LineMoves, MoreWhy, ownLine, useWalk, useWhy, WalkBar, Why } from './Walk'
+import { LineMoves, MoreWhy, ownLine, useFlip, useWalk, useWhy, WalkBar, Why } from './Walk'
 
 type Phase = 'ask' | 'checking' | 'wrong' | 'done'
 
@@ -54,6 +54,7 @@ export function PositionCard({ item, game, top, steps, onDone, onNext, nextLabel
   // The board can be stepped back through the game, and on through the line being shown.
   const line = phase === 'done' ? ownLine(entry, ply, lineMoves) : phase === 'wrong' ? moves : []
   const walk = useWalk(phase === 'done' ? 'done' : (wrong?.uci ?? 'ask'), START, [...lead, ...line], ply, phase === 'done' ? ply + 1 : ply)
+  const flip = useFlip()
   const home = walk.at === ply
   const does = useMemo(() => purpose(key, entry.uci), [key, entry.uci])
 
@@ -122,10 +123,10 @@ export function PositionCard({ item, game, top, steps, onDone, onNext, nextLabel
       <Origin sign={sign} />
       <div className="stage">
         {steps && <progress className="steps" value={steps.done} max={steps.total} aria-label={steps.label} />}
-        <Board position={walk.keys[walk.at]} color={color} last={walk.ucis[walk.at - 1]} arrows={arrows}
+        <Board flipped={flip.flipped} position={walk.keys[walk.at]} color={color} last={walk.ucis[walk.at - 1]} arrows={arrows}
           evalAt={!s.settings.drill.evalBar ? null : arrows.length && wrong ? (play(key, wrong.uci)?.key ?? key) : walk.keys[walk.at]}
           onMove={(phase === 'ask' || phase === 'wrong') && home ? (u) => void move(u) : undefined} />
-        <WalkBar walk={walk} play={phase === 'wrong' && wrong ? 'Show why' : phase === 'done' && line.length > 1 ? "What's next" : undefined}>
+        <WalkBar walk={walk} flip={flip} play={phase === 'wrong' && wrong ? 'Show why' : phase === 'done' && line.length > 1 ? "What's next" : undefined}>
           {phase === 'ask' && home && (item.saved ? 'Find the move you saved' : 'Find a better move')}
           {phase === 'checking' && 'Checking…'}
           {phase === 'wrong' && home && <span className="todo">Play <strong>{entry.san}</strong></span>}

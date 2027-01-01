@@ -3,7 +3,6 @@ import type { Explanation } from '../core/explain'
 import type { Model } from '../core/model'
 import { numbered, play } from '../core/position'
 import type { Color, Entry } from '../core/types'
-import { useStore } from '../services/store'
 import { Icon, IconButton } from './Icon'
 import { plural } from './parts'
 
@@ -60,11 +59,21 @@ export function useWalk(id: string, start: string, moves: string[], home: number
   }
 }
 
+export interface Flip {
+  flipped: boolean
+  turn: () => void
+}
+
+/** Turns the board around. A new id, for another line or position, starts from your own side again. */
+export function useFlip(id: string | number = ''): Flip {
+  const [turned, setTurned] = useState<string | number | null>(null)
+  const flipped = turned === id
+  return { flipped, turn: () => setTurned(flipped ? null : id) }
+}
+
 /** Sits under the board: play and reset on the left when there is a line, flip, back and forward in the corner. */
-export function WalkBar({ walk, play: label, children }: { walk: Walk; play?: string; children?: ReactNode }) {
+export function WalkBar({ walk, flip: { flipped, turn }, play: label, children }: { walk: Walk; flip: Flip; play?: string; children?: ReactNode }) {
   const { at, home, sans, playing } = walk
-  const s = useStore()
-  const { flipped } = s.settings.drill
   // The arrow keys step through the moves, unless a control on the page is using them.
   useEffect(() => {
     const press = (e: KeyboardEvent) => {
@@ -90,7 +99,7 @@ export function WalkBar({ walk, play: label, children }: { walk: Walk; play?: st
         <IconButton icon="reset" label="Reset to the position" className="lit" onClick={() => walk.go(home)} />
       )}
       <span className="prompt" aria-live="polite">{children}</span>
-      <IconButton icon="flip" label="Flip board" className={flipped ? 'lit' : ''} pressed={flipped} onClick={() => void s.saveDrill({ flipped: !flipped })} />
+      <IconButton icon="flip" label="Flip board" className={flipped ? 'lit' : ''} pressed={flipped} onClick={turn} />
       <IconButton icon="back" label="Back" disabled={at === 0} onClick={() => walk.go(at - 1)} />
       <IconButton icon="forward" label="Forward" disabled={at === sans.length} onClick={() => walk.go(at + 1)} />
     </div>
