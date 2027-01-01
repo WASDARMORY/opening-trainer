@@ -54,7 +54,7 @@ export function Games({ see }: { see: (game: Game) => void }) {
                     {{ win: 'W', loss: 'L', draw: 'D' }[g.result]}
                   </span>
                   <span className="about">
-                    <span className="opening">{g.opening}</span>
+                    <FullName name={g.opening} />
                     <span className="muted small opening">
                       {g.endTime > 0 && `${new Date(g.endTime).toLocaleDateString([], { month: 'short', day: 'numeric' })} · `}
                       {g.color === 'w' ? 'White' : 'Black'} vs {g.url ? <a href={g.url} target="_blank" rel="noreferrer">{g.opponent}</a> : g.opponent}
@@ -75,4 +75,9 @@ export function Games({ see }: { see: (game: Game) => void }) {
       )}
     </>
   )
+}
+
+function FullName({ name }: { name: string }) {
+  const [family, ...rest] = name.split(': ')
+  return <span className="opening">{family}{rest.length > 0 && <span className="variation"><i>: </i>{rest.join(': ')}</span>}</span>
 }

@@ -124,6 +124,8 @@ try {
   await shot('games')
   const inset = await page.locator('.games li').evaluateAll((all) => Math.min(...all.map((li) => li.parentElement.getBoundingClientRect().right - li.lastElementChild.getBoundingClientRect().right)))
   check(inset >= 12, `nothing in the list of games touches its edge (${inset}px)`)
+  const cut = (list) => page.locator(`${list} .opening`).evaluateAll((all) => all.filter((e) => e.scrollWidth > e.clientWidth + 1).map((e) => e.textContent))
+  check((await page.locator('.games .opening').count()) > 12 && (await cut('.games')).length === 0, 'opening names in Games are shown in full')
   // What a finger lands on across a game's details, and on the button beside them
   const hits = await page.locator('.games li').first().evaluate((li) => {
     const r = li.querySelector('.about').getBoundingClientRect()
@@ -150,6 +152,7 @@ try {
   check(text.some((t) => t.includes('5... Nxd5') && t.includes('4 games')), 'groups the repeated 5...Nxd5 mistake')
   check(text[0].includes('Nxd5'), 'ranks the common mistake first')
   await shot('mistakes')
+  check((await cut('.list')).length === 0, 'and in Mistakes')
   // Going back: closes what is open, then returns to the screen before
   if (phone) {
     const tall = page.viewportSize()
@@ -273,6 +276,21 @@ try {
   }
   check(does.startsWith(`${right} `), `says what the right move does: ${does}`)
   check(await page.getByRole('progressbar', { name: 'done today' }).isVisible(), 'a bar shows how far through today you are')
+  // A piece half way to its square, as the board draws it while it moves
+  const layers = await page.evaluate(() => {
+    const middle = (e) => { const r = e.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2] }
+    const all = [...document.querySelectorAll('[data-square] [data-piece]')].filter((p) => !p.closest('[data-square]').dataset.square.match(/[ah18]/)).slice(0, 4)
+    return all.every((p) => ['-100%, 0', '100%, 0', '0, -100%', '0, 100%'].every((by) => {
+      const was = p.getAttribute('style')
+      const [x, y] = middle(p)
+      Object.assign(p.style, { position: 'relative', zIndex: 10, transform: `translate(${by})` })
+      const [x2, y2] = middle(p)
+      const top = p.contains(document.elementFromPoint(x2, y2))
+      p.setAttribute('style', was)
+      return (x !== x2 || y !== y2) && top
+    }))
+  })
+  check(layers, 'a moving piece passes over the squares, not under them')
   await shot('drill-right')
 
   // Playing on from a position, past the end of anyone's games
