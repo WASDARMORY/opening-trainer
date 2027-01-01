@@ -31,6 +31,7 @@ small, .small { font-size: .875rem; }
 .top nav button { background: none; border: 0; border-bottom: 3px solid transparent; border-radius: 0; padding: 10px 12px; color: var(--muted); }
 .top nav .icon { display: none; }
 .top nav button[aria-current] { color: var(--ink); border-color: var(--accent); font-weight: 600; }
+@media (min-width: 821px) { .phone-only { display: none; } }
 .page { max-width: 1120px; margin: 0 auto; padding: 20px; display: grid; gap: 16px; }
 .page > * { min-width: 0; }
 
@@ -226,6 +227,7 @@ summary { cursor: pointer; color: var(--accent); padding: 6px 0; }
   .top nav button { flex: 1 1 0; min-width: 0; display: grid; justify-items: center; gap: 2px; padding: 8px 0 7px; border: 0; font-size: .6875rem; line-height: 1.2; }
   .top nav button[aria-current] { color: var(--accent); }
   .top nav .icon { display: block; }
+  .top nav .wide-only { display: none; }
   .panel.drill { padding-top: 10px; gap: 8px; }
   .verdict.told { padding: 6px 12px; }
   .split, .side, .list-first { grid-template-columns: minmax(0, 1fr); gap: 8px; }

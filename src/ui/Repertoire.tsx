@@ -111,7 +111,11 @@ export function Repertoire({ start }: { start: Spot }) {
         <section className="panel">
           <div>
             <OpeningName name={at ? nameOpening(keys.slice(0, at + 1)).opening : 'Starting position'} />
-            <p className="muted small">In {pct(Math.min(1, s.reach(color).get(key) ?? 0))} of your {color === 'w' ? 'White' : 'Black'} games</p>
+            <p className="muted small">
+              {at
+                ? `In ${pct(Math.min(1, s.reach(color).get(key) ?? 0))} of your ${color === 'w' ? 'White' : 'Black'} games`
+                : 'Play through your opening. Drills use the moves you choose here.'}
+            </p>
           </div>
           {warning && <p className="notice">{warning}</p>}
           {yours ? (

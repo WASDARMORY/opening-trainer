@@ -63,6 +63,20 @@ export function useWalk(id: string, start: string, moves: string[], home: number
 /** Sits under the board: play and reset on the left when there is a line, back and forward in the corner. */
 export function WalkBar({ walk, play: label, children }: { walk: Walk; play?: string; children?: ReactNode }) {
   const { at, home, sans, playing } = walk
+  // The arrow keys step through the moves, unless a control on the page is using them.
+  useEffect(() => {
+    const press = (e: KeyboardEvent) => {
+      const step = { ArrowLeft: -1, ArrowRight: 1 }[e.key]
+      if (!step || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return
+      if ((e.target as Element).closest?.('input, select, textarea, [role="radiogroup"]')) return
+      const to = at + step
+      if (to < 0 || to > sans.length) return
+      e.preventDefault()
+      walk.go(to)
+    }
+    addEventListener('keydown', press)
+    return () => removeEventListener('keydown', press)
+  })
   return (
     <div className="walkbar">
       {label && sans.length > home && (

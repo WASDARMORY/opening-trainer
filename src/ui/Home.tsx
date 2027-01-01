@@ -33,7 +33,7 @@ export function Home({ go, drill }: { go: (tab: Tab) => void; drill: (mode: Mode
     <div className="home">
       <div className="bar-row">
         <h2>Main menu</h2>
-        <IconButton icon="Settings" label="Settings" onClick={() => go('Settings')} />
+        <IconButton icon="Settings" label="Settings" className="phone-only" onClick={() => go('Settings')} />
       </div>
       {s.games.size ? (
         <div className="menu">

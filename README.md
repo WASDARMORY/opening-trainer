@@ -59,11 +59,11 @@ know it. Each mode keeps its own priorities. The eval bar can be hidden there to
 mistake, it shows the position your move would have led to.
 
 **Explanations.** Once you find the right move, one sentence says what it does on the board. After a mistake, **Show why** plays Stockfish's line out on the board. The
-reset button returns to the position, and the arrows step through by hand. The reasons shown are only facts checked against that line: checkmate, undefended pieces,
+reset button returns to the position, and the arrows, on screen or on the keyboard, step through by hand. The reasons shown are only facts checked against that line: checkmate, undefended pieces,
 double attacks, lost material and lost castling. When there is no such fact, the app says so
 instead of guessing. The reasons come from `src/core/explain.ts`, tested on well-known traps.
 
-**Repertoire.** Browse any line. With *Auto-reply* on, the opponent answers each of your moves
+**Repertoire.** Browse any line, and choose the moves the drills should use. With *Auto-reply* on, the opponent answers each of your moves
 by the same odds as the drills. Step back to pick a different reply. The cross next to a move you chose takes it back.
 
 **Progress.** How many of your games have an opening mistake, how far you get before the first

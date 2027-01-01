@@ -73,7 +73,7 @@ try {
   const tab = async (name) => {
     const bar = page.getByRole('navigation')
     if (name !== 'Settings') return bar.getByRole('button', { name }).click()
-    await bar.getByRole('button', { name: 'Home' }).click()
+    if (phone) await bar.getByRole('button', { name: 'Home' }).click()
     await page.getByRole('button', { name: 'Settings' }).click()
   }
   const square = (s) => page.locator(`[data-square="${s}"]`)
@@ -200,6 +200,13 @@ try {
   await page.getByRole('button', { name: 'Back', exact: true }).click()
   await has('f6', 'bN')
   check(true, 'reset, forward and back work')
+  if (!phone) {
+    await page.keyboard.press('ArrowRight')
+    await has('d5', 'bN')
+    await page.keyboard.press('ArrowLeft')
+    await has('f6', 'bN')
+    check(true, 'the arrow keys step through the moves')
+  }
   const right = await page.locator('.todo strong').innerText()
   const target = { Na5: ['c6', 'a5'], Nd4: ['c6', 'd4'], b5: ['b7', 'b5'] }[right]
   check(target, `recommends a sound move (${right})`)

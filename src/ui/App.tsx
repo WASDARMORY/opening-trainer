@@ -90,6 +90,8 @@ export function App() {
               <Icon name={t} /><span>{t}</span>
             </button>
           ))}
+          {/* Phones reach this from the main menu, to keep the tab bar short. */}
+          <button className="wide-only" aria-current={tab === 'Settings' ? 'page' : undefined} onClick={() => go('Settings')}>Settings</button>
         </nav>
       </header>
       {s.progress && (
