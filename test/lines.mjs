@@ -463,6 +463,35 @@ async function keeps() {
     }
     check(/^(vcvc|cvcv)$/.test(order.join('')), `or go through them all in turn (${order.join('')})`)
 
+    // Pinning: from far down the list, without losing your place
+    await page.setViewportSize({ width: 390, height: 780 })
+    await page.getByRole('navigation').getByRole('button', { name: 'Repertoire' }).click()
+    await page.getByRole('button', { name: 'Add lines' }).click()
+    const tile = page.getByRole('button', { name: /^Bird Opening/ })
+    await tile.scrollIntoViewIfNeeded()
+    await page.waitForTimeout(300)
+    const neighbor = page.getByRole('button', { name: /^Yusupov-Rubinstein System/ })
+    const height = async () => (await neighbor.boundingBox()).y
+    const stood = await height()
+    await page.getByRole('button', { name: 'Pin Bird Opening' }).click()
+    await page.getByRole('heading', { name: 'Pinned' }).waitFor({ state: 'attached' })
+    check(Math.abs((await height()) - stood) < 3, `pinning keeps your place in the list (${Math.round((await height()) - stood)})`)
+    await page.getByRole('button', { name: 'Pin Vienna Game' }).click()
+    await page.evaluate(() => scrollTo(0, 0))
+    check((await page.locator('.opening-tile strong').allInnerTexts()).slice(0, 2).join() === 'Bird Opening,Vienna Game', 'pinned openings are first when adding lines')
+    await shot('pinned')
+    await page.getByLabel('Find an opening').fill('caro advance')
+    await page.getByRole('button', { name: 'Pin Caro-Kann Defense: Advance Variation', exact: true }).click()
+    await page.getByRole('button', { name: 'My lines' }).click()
+    check((await page.locator('section[aria-label$=" as White"], section[aria-label$=" as Black"]').evaluateAll((all) => all.map((x) => x.getAttribute('aria-label')))).join() === 'Bird Opening as White,Vienna Game as White,Caro-Kann Defense: Advance Variation as White,Caro-Kann Defense as Black', 'and on the repertoire page, even with no lines yet')
+    await shot('pinned-front')
+    await page.getByRole('button', { name: 'Unpin Bird Opening' }).click()
+    await page.getByRole('region', { name: 'Bird Opening as White' }).waitFor({ state: 'detached' })
+    await page.reload()
+    await page.getByRole('navigation').getByRole('button', { name: 'Repertoire' }).click()
+    await page.getByRole('button', { name: 'Unpin Vienna Game' }).waitFor()
+    check((await page.getByRole('region', { name: 'Bird Opening as White' }).count()) === 0, 'pins are kept, and can be taken away')
+
     // Two lines with different moves in one position: either is right
     const two = [['e4', 'e5', 'Nc3', 'Nf6', 'f4'], ['e4', 'e5', 'Nc3', 'Nf6', 'g3']].map((sans) => ({ id: `w|4|${sans.join(' ')}`, color: 'w', opening: 'Vienna Game', start: 4, sans, createdAt: 1, before: {} }))
     await page.setViewportSize({ width: 1200, height: 860 })

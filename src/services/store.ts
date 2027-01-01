@@ -7,12 +7,12 @@ import {
   type Item, type Model, type Odds, type PublicLookup,
 } from '../core/model'
 import { findGaps, leftLine, savedItems, type Gap, type Left } from '../core/coverage'
-import { covers, lineId, setAt, setBy, type SetMove } from '../core/lines'
+import { covers, lineId, setAt, setBy, type SetMove, togglePin } from '../core/lines'
 import { gameFromPgn, splitPgn } from '../core/pgn'
 import { entryId, fenOf, play, toSan, turnOf } from '../core/position'
 import { grade, newCard, reviewFromGame } from '../core/srs'
 import {
-  DEFAULT_SETTINGS, upgradeSettings,
+  DEFAULT_SETTINGS, upgradeSettings, type Pin,
   type BuiltLine, type Color, type DrillSettings, type Entry, type Game, type Live, type Mistake, type PublicMove, type Search, type Settings,
 } from '../core/types'
 import { fetchGames } from './chesscom'
@@ -171,6 +171,11 @@ class Store {
 
   saveDrill(patch: Partial<DrillSettings>) {
     return this.saveSettings({ drill: { ...this.settings.drill, ...patch } })
+  }
+
+  /** Keeps an opening at the top of the lists, or stops doing so. */
+  togglePin(pin: Pin) {
+    return this.saveSettings({ pinned: togglePin(this.settings.pinned, pin) })
   }
 
   // ---- Games -----------------------------------------------------------------

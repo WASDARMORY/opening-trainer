@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
-import { findOpenings, fullLength, GOOD_MOVES, groupLines, mostPlayed, type LineGroup } from '../core/lines'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { findOpenings, fullLength, GOOD_MOVES, groupLines, mostPlayed, pinnedFirst, type LineGroup } from '../core/lines'
 import type { Gap } from '../core/coverage'
 import { playedOpenings } from '../core/model'
 import { entryId, numbered, play, START, turnOf } from '../core/position'
@@ -11,7 +11,7 @@ import { Builder, side, type Plan } from './Builder'
 import { DrillHost } from './DrillHost'
 import { Icon, IconButton } from './Icon'
 import { LineDrill } from './LineDrill'
-import { LineTiles, OpeningTile, spotOf } from './LineTiles'
+import { LineTiles, OpeningTile, PinButton, spotOf } from './LineTiles'
 import { MiniBoard } from './MiniBoard'
 import { Choice, OpeningName, pct, plural } from './parts'
 import { Explore } from './Repertoire'
@@ -33,7 +33,8 @@ export function Lines() {
     scrollTo({ top: 0 })
   }
   const build = (plan: Plan) => show({ at: 'build', plan })
-  const groups = mostPlayed(groupLines(s.lines), s.activeGames)
+  const shelf = pinnedFirst(mostPlayed(groupLines(s.lines), s.activeGames), s.settings.pinned)
+  const groups = shelf.filter((g) => g.lines.length)
   const practice = (from: Spot[]) => show({ at: 'practice', from })
 
   const crumb = (label: string, leave: () => void, beside?: ReactNode) => (
@@ -86,7 +87,7 @@ export function Lines() {
           </p>
         )}
       </section>
-      {groups.map((g) => <Group key={g.color + g.lead.join() + g.opening} group={g} build={build} remove={(id) => void remove(id)}
+      {shelf.map((g) => <Group key={g.color + g.lead.join() + g.opening} group={g} build={build} remove={(id) => void remove(id)}
         practice={() => practice([spotOf(g)])} />)}
       <Gaps fill={(g) => build(planFor(g, groups))} />
       <button className="quiet" onClick={() => show({ at: 'browse' })}>Browse moves on the board</button>
@@ -145,8 +146,9 @@ function Group({ group: { color, opening, lead, lines }, build, practice, remove
           <OpeningName name={opening} />
           <p className="muted small">{[`As ${side(color)}`, numbered(lead, 0)].filter(Boolean).join(' · ')}</p>
         </div>
+        <PinButton pin={{ color, opening, lead }} />
       </div>
-      <ul className="plain choices">
+      {lines.length > 0 && <ul className="plain choices">
         {lines.map((l) => {
           const text = numbered(l.sans.slice(l.start), l.start)
           return (
@@ -159,9 +161,9 @@ function Group({ group: { color, opening, lead, lines }, build, practice, remove
             </li>
           )
         })}
-      </ul>
+      </ul>}
       <div className="row">
-        <button onClick={practice}>Practice</button>
+        {lines.length > 0 && <button onClick={practice}>Practice</button>}
         <button onClick={() => build({ color, opening, lead })}>Add a line</button>
       </div>
     </section>
@@ -189,15 +191,32 @@ function ChooseOpening({ pick }: { pick: (plan: Plan) => void }) {
   const names = useMemo(() => Object.keys(starts ?? {}), [starts])
   const found = useMemo(() => findOpenings(names, find), [names, find])
   const played = new Map(playedOpenings(s.activeGames, color).filter((o) => starts?.[o.family]).map((o) => [o.family, o.games]))
+  const pinned = s.settings.pinned.filter((p) => p.color === color && starts?.[p.opening] === p.lead.join(' ')).map((p) => p.opening)
   // Variations are too many to list, so those take a search.
   const lists: [string, string[]][] = find.trim()
     ? [['', found.slice(0, FOUND)]]
-    : [['Your most played', [...played.keys()]], [played.size ? 'Others, most played first' : 'Most played first', ranks.filter((o) => !played.has(o))]]
+    : [
+      ['Pinned', pinned],
+      ['Your most played', [...played.keys()].filter((o) => !pinned.includes(o))],
+      [played.size ? 'Others, most played first' : 'Most played first', ranks.filter((o) => !played.has(o) && !pinned.includes(o))],
+    ]
+
+  // Pinning adds a picture at the top. Scroll along, so the ones you are looking at stay put.
+  const all = useRef<HTMLElement>(null)
+  const was = useRef({ pins: '', top: 0 })
+  const pins = [color, find, ...pinned].join('|')
+  useLayoutEffect(() => {
+    const top = () => (all.current?.lastElementChild?.getBoundingClientRect().top ?? 0) + scrollY
+    const before = was.current
+    was.current = { pins, top: top() }
+    const same = before.pins.split('|').slice(0, 2).join() === `${color},${find}`
+    if (same && before.pins !== pins && before.top - scrollY < 0) scrollBy(0, was.current.top - before.top)
+  })
 
   return (
-    <section className="panel">
+    <section className="panel choose" ref={all}>
       <h2>Choose an opening</h2>
-      <p className="muted small">You set the moves that come after it, not the opening's own. Search to start from a variation.</p>
+      <p className="muted small">You set the moves that come after it, not the opening's own. Search to start from a variation, or pin openings to keep them at the top.</p>
       <div className="bar-row">
         <Choice label="Color" value={color} options={[['w', 'White'], ['b', 'Black']]} set={setColor} />
         <input type="search" aria-label="Find an opening" placeholder="Opening or variation" value={find} enterKeyHint="search"
@@ -210,7 +229,12 @@ function ChooseOpening({ pick }: { pick: (plan: Plan) => void }) {
             {list.map((name) => {
               const sans = starts[name].split(' ')
               const games = played.get(name)
-              return <OpeningTile key={name} name={name} sans={sans} color={color} note={games ? plural(games, 'game') : undefined} pick={() => pick({ color, opening: name, lead: sans })} />
+              return (
+                <div key={name} className="opening-slot">
+                  <OpeningTile name={name} sans={sans} color={color} note={games ? plural(games, 'game') : undefined} pick={() => pick({ color, opening: name, lead: sans })} />
+                  <PinButton pin={{ color, opening: name, lead: sans }} />
+                </div>
+              )
             })}
           </div>
         </div>

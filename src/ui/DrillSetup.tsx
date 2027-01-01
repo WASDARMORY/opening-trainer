@@ -1,4 +1,4 @@
-import { groupLines, mostPlayed } from '../core/lines'
+import { groupLines, mostPlayed, pinnedFirst } from '../core/lines'
 import { inScope, todaysItems } from '../core/model'
 import { useStore } from '../services/store'
 import type { Spot } from './App'
@@ -21,7 +21,7 @@ export function DrillSetup({ mode, start, practice, importGames }: {
 
   const scoped = s.reviewItems().filter((i) => inScope(i, d))
   const due = todaysItems(scoped, d.newPerDay, Date.now()).length
-  const groups = mode === 'line' ? mostPlayed(groupLines(s.lines), s.activeGames) : []
+  const groups = mode === 'line' ? pinnedFirst(mostPlayed(groupLines(s.lines), s.activeGames), s.settings.pinned).filter((g) => g.lines.length) : []
   const title = mode === 'line' ? 'Play the line'
     : !scoped.length ? 'Nothing to review'
     : !d.dueOnly ? plural(scoped.length, 'position')

@@ -1,7 +1,9 @@
-import type { LineGroup } from '../core/lines'
+import { isPinned, type LineGroup } from '../core/lines'
 import { numbered } from '../core/position'
 import type { Spot } from './App'
-import { Icon } from './Icon'
+import type { Pin } from '../core/types'
+import { useStore } from '../services/store'
+import { Icon, IconButton } from './Icon'
 import { MiniBoard } from './MiniBoard'
 import { plural } from './parts'
 
@@ -16,6 +18,13 @@ export function OpeningTile({ name, sans, color, note, pick }: Spot & { name: st
       {note && <span className="muted small">{note}</span>}
     </button>
   )
+}
+
+/** Keeps an opening at the top, or stops doing so. */
+export function PinButton({ pin }: { pin: Pin }) {
+  const s = useStore()
+  const on = isPinned(s.settings.pinned, pin)
+  return <IconButton icon="pin" className="pin" label={`${on ? 'Unpin' : 'Pin'} ${pin.opening}`} pressed={on} onClick={() => void s.togglePin(pin)} />
 }
 
 /** The openings you have lines in, to pick what to practice. */
