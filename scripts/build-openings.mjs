@@ -5,8 +5,8 @@ import { writeFileSync } from 'node:fs'
 import { Chess } from 'chess.js'
 import { graph } from 'chess-openings-graph'
 
-/** Longer ones leave too little of the first 6 moves to build. */
-const START_PLIES = 8
+/** A line can be saved from move 6 on, so an opening may take up to 5. */
+const START_PLIES = 10
 
 const out = {}
 const starts = {}

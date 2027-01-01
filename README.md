@@ -36,7 +36,7 @@ at the first mistake, so once you fix it, the next one further on gets found.
 **Choosing the move to learn.** Among moves within 2 points of the best: one you already
 play, then the one master players choose most, then Stockfish's favorite. You can override any of them on the **Repertoire** page.
 
-**Building lines.** The **Repertoire** page opens on your lines. *Add lines* lists every opening; pick one and play both
+**Building lines.** The **Repertoire** page opens on your lines. *Add lines* shows every opening as a small board, the ones you play most first, then by how often masters play them (`scripts/rank-openings.mjs`); pick one and play both
 sides from there. *Practice lines* runs one opening, or all of them in turn. A line can be saved from move 6 on and run to move 12; 8 is usually enough, and the
 builder says whether you have castled and brought your pieces out. **Extend** makes a saved line longer. Your moves become the answers in drills; the opening's
 own moves are not set. Your opponent's moves are only followed when you **Practice** a line. Other drills

@@ -1,4 +1,4 @@
-import { groupLines } from '../core/lines'
+import { groupLines, mostPlayed } from '../core/lines'
 import { inScope, todaysItems } from '../core/model'
 import { useStore } from '../services/store'
 import type { Spot } from './App'
@@ -21,7 +21,7 @@ export function DrillSetup({ mode, start, practice, importGames }: {
 
   const scoped = s.reviewItems().filter((i) => inScope(i, d))
   const due = todaysItems(scoped, d.newPerDay, Date.now()).length
-  const groups = mode === 'line' ? groupLines(s.lines) : []
+  const groups = mode === 'line' ? mostPlayed(groupLines(s.lines), s.activeGames) : []
   const title = mode === 'line' ? 'Play the line'
     : !scoped.length ? 'Nothing to review'
     : !d.dueOnly ? plural(scoped.length, 'position')
@@ -45,7 +45,7 @@ export function DrillSetup({ mode, start, practice, importGames }: {
       {groups.length > 0 && (
         <section className="panel" aria-label="My lines">
           <h2>My lines</h2>
-          <LineTiles groups={groups} practice={practice} mix />
+          <LineTiles groups={groups} practice={practice} />
         </section>
       )}
       <section className="panel" aria-label="Options"><DrillPanel mode={mode} /></section>
