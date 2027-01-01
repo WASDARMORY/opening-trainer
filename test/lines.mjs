@@ -323,6 +323,34 @@ async function keeps() {
     await nav('Repertoire')
     await page.getByRole('button', { name: 'My lines' }).first().click()
     check((await page.getByRole('region', { name: 'Vienna Game as White' }).locator('li').count()) === 1, 'and restoring the backup brings the line back')
+
+    // A saved reply nobody would pick: only practicing the line plays it
+    const sans = ['e4', 'f6', 'd4', 'e6', 'Nf3', 'd5', 'Nc3', 'Bb4', 'Bd3', 'Ne7', 'O-O']
+    await restore({ ...old, entries: [], lines: [{ id: `w|1|${sans.join(' ')}`, color: 'w', opening: "King's Pawn Game", start: 1, sans, createdAt: 1, before: {} }] })
+    const click = async (...squares) => { for (const q of squares) await page.locator(`[data-square="${q}"]`).click() }
+    const replied = async () => {
+      await page.getByText('Your move', { exact: true }).waitFor({ timeout: 20_000 })
+      return page.locator('[data-square="f6"] [data-piece="bP"]').count()
+    }
+    await nav('Drill')
+    await page.getByRole('button', { name: 'Play the line' }).click()
+    await page.getByRole('button', { name: 'White', exact: true }).click()
+    await page.getByRole('button', { name: 'Start', exact: true }).click()
+    for (let i = 0; i < 3; i++) {
+      if (i) await page.getByRole('button', { name: 'Restart' }).click()
+      await page.locator('[data-square="e2"] [data-piece]').waitFor()
+      await click('e2', 'e4')
+      await page.locator('.origin').getByText(/^Stockfish played/).waitFor({ timeout: 20_000 })
+      check((await replied()) === 0, `a drill doesn't favor replies you saved (${i + 1} of 3)`)
+    }
+    await nav('Repertoire')
+    await page.getByRole('button', { name: 'My lines' }).first().click()
+    await page.getByRole('button', { name: 'Practice' }).click()
+    await page.locator('[data-square="f6"] [data-piece="bP"]').waitFor()
+    await replied()
+    await click('b1', 'c3')
+    await page.getByText('Nc3 is fine, but not in your line. Try again').waitFor()
+    check(true, 'practicing the line plays them, and your answer there has to be the saved one')
     await context.close()
   } catch (e) {
     console.error('data', String(e), '\nOn screen:\n' + (await page.locator('main').innerText().catch(() => '')).slice(0, 700))

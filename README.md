@@ -37,8 +37,9 @@ at the first mistake, so once you fix it, the next one further on gets found.
 play, then the one master players choose most, then Stockfish's favorite. You can override any of them on the **Repertoire** page.
 
 **Building lines.** *My lines*, on the **Repertoire** page, lets you pick an opening and play both
-sides from there to move 6. Your moves become the answers in drills and your opponent's become
-the replies you get; the opening's own moves are not set. Removing a line puts back what it replaced.
+sides from there to move 6. Your moves become the answers in drills; the opening's
+own moves are not set. Your opponent's moves are only followed when you **Practice** a line. Other drills
+ignore them when choosing a reply, so you also meet what your lines don't cover. Removing a line puts back what it replaced.
 Stockfish shows its three best moves as you go and keeps looking deeper, and each of your moves is
 rated. **Take back** undoes your move and the reply to it. Turn **Stockfish** off there to work
 without hints.

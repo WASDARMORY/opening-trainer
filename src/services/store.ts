@@ -438,11 +438,12 @@ class Store {
   }
 
   /**
-   * Plays the opponent's move: the one set in your lines, or else weighted by your games and public ones, as set in the
-   * drill options, or Stockfish's choice where there are none. Null if nothing is left.
+   * Plays the opponent's move: weighted by your games and public ones, as set in the drill
+   * options, or Stockfish's choice where there are none. Null if nothing is left. Your lines
+   * have no say, so you also meet what they don't cover. To practice the lines themselves, pass follow.
    * Takes the positions of the line so far, the one to reply in last.
    */
-  async reply(color: Color, path: string[]): Promise<Reply | null> {
+  async reply(color: Color, path: string[], follow = false): Promise<Reply | null> {
     const key = path.at(-1)!
     const { drill, threshold } = this.settings
     if (drill.publicGames)
@@ -451,15 +452,18 @@ class Store {
     const items = this.items().filter((i) => i.entry.color === color)
     const all = lineOdds(replyOdds(model, key, this.publicLookup, drill), items, model, drill, threshold)
     const set = this.setMoves(color, key)
-    if (set.length) {
-      // Your lines decide. Taking turns gets through all of them.
+    // Taking turns gets through all of your lines.
+    const fromLines = (): Reply => {
       const next = set[(set.findIndex((m) => m.uci === this.lastSet.get(entryId(color, key))) + 1) % set.length]
       return { uci: next.uci, odds: all, set: true }
     }
+    if (follow && set.length) return fromLines()
     const odds = towards(all, path, pickedFor(drill, color), this.activeGames.filter((g) => g.color === color))
     if (odds.length) return { uci: odds[pickWeighted(odds.map((o) => o.chance))].uci, odds }
     const move = drill.keepGoing ? await this.engineReply(key) : null
-    return move && { uci: move.uci, odds: [] }
+    if (move) return { uci: move.uci, odds: [] }
+    // Better than stopping in the middle of a line you saved.
+    return set.length ? fromLines() : null
   }
 
   /** The reply last played in each position your lines cover. */
@@ -578,7 +582,7 @@ class Store {
     }
   }
 
-  /** Saves a line. Your moves in it become the answers in drills, and the opponent's the replies you get. */
+  /** Saves a line. Your moves in it become the answers in drills, and the opponent's the replies when you practice it. */
   async addLine(l: Pick<BuiltLine, 'color' | 'opening' | 'start' | 'sans'>) {
     const id = lineId(l)
     if (this.lines.some((x) => x.id === id)) return
