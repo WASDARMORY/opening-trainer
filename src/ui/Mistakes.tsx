@@ -143,7 +143,7 @@ function Detail({ item, open }: { item: Item; open: (spot: Spot) => void }) {
               {bad.games.length > 5 && ` and ${bad.games.length - 5} more`}
             </p>
           )}
-          <button onClick={() => open({ color, sans: lead })}>Open in repertoire</button>
+          <button onClick={() => open({ color, sans: lead })}>Choose a different move</button>
         </More>
       </section>
     </div>

@@ -5,8 +5,8 @@ import type { Color } from '../core/types'
 import { store, useStore } from '../services/store'
 import type { Spot } from './App'
 import { Board } from './Board'
-import { IconButton } from './Icon'
-import { Choice, OddsTable, OpeningName, pct, Switch } from './parts'
+import { Icon, IconButton } from './Icon'
+import { Choice, OddsTable, OpeningName, pct, plural, Switch } from './parts'
 import { useWalk, WalkBar } from './Walk'
 
 export function Repertoire({ start }: { start: Spot }) {
@@ -17,6 +17,8 @@ export function Repertoire({ start }: { start: Spot }) {
   /** Set after your own move, so stepping back to a position never triggers a reply. */
   const [awaiting, setAwaiting] = useState(start.color === 'b' && !start.sans.length)
   const [warning, setWarning] = useState('')
+  /** What you just did, shown under the board until you move on. */
+  const [said, setSaid] = useState({ key: '', text: '' })
   const [, redraw] = useState(0)
 
   const walk = useWalk('path', START, sans, 0, start.sans.length)
@@ -73,22 +75,28 @@ export function Repertoire({ start }: { start: Spot }) {
   }
   const choose = async (at: string, uci: string) => {
     setWarning('')
+    setSaid({ key, text: `Drills now use ${play(at, uci)?.san}` })
     await s.setMove(color, at, uci)
     const j = await s.judge(at, uci).catch(() => null)
     if (j && j.loss >= s.settings.threshold) setWarning(`Saved, but it costs about ${Math.round(j.loss)}% win chance.`)
   }
 
-  const unpick = (at: string) => {
+  const unpick = (at: string, san: string) => {
     setWarning('')
+    setSaid({ key, text: `${san} removed` })
     void s.removeMove(color, at)
   }
-  /** Marks the recorded move, with a button to take it back if it was your choice. */
-  const tag = entry && (
-    <span className="chosen">
-      <span className="tag known">{entry.source === 'manual' ? 'Your move' : 'Suggested'}</span>
-      {s.canRemove(entry) && <IconButton icon="close" label={`Remove ${entry.san} as my move`} onClick={() => unpick(key)} />}
+  /** Marks the move drills use here. Your own choice is a button that takes it back. */
+  const tag = entry && (entry.source === 'manual' ? (
+    <button className="quiet chosen" aria-label={`Chosen: ${entry.san}. Remove`} onClick={() => unpick(key, entry.san)}>
+      Chosen <Icon name="close" />
+    </button>
+  ) : (
+    <span className="suggested">
+      <span className="tag known">Suggested</span>
+      {s.canRemove(entry) && <IconButton icon="close" label={`Remove ${entry.san}`} onClick={() => unpick(key, entry.san)} />}
     </span>
-  )
+  ))
 
   const moves = [...(node?.moves.values() ?? [])].sort((a, b) => b.games - a.games)
   const odds = yours ? [] : replyOdds(s.model(color), key, s.publicLookup, s.settings.drill)
@@ -106,7 +114,7 @@ export function Repertoire({ start }: { start: Spot }) {
         <div className="stage">
           <Board position={key} color={color} last={ucis[at - 1]} onMove={(u) => add(u, yours)}
             evalAt={evalBar ? key : null} arrows={entry ? [{ uci: entry.uci, tone: 'good' }] : []} />
-          <WalkBar walk={walk}>{yours ? 'Your move' : complete ? `Reached move ${lineMoves}` : awaiting && autoReply ? 'Opponent to move…' : 'Pick a reply'}</WalkBar>
+          <WalkBar walk={walk}>{said.key === key ? said.text : yours ? 'Your move' : complete ? `Reached move ${lineMoves}` : awaiting && autoReply ? 'Opponent to move…' : 'Pick a reply'}</WalkBar>
         </div>
         <section className="panel">
           <div>
@@ -114,25 +122,25 @@ export function Repertoire({ start }: { start: Spot }) {
             <p className="muted small">
               {at
                 ? `In ${pct(Math.min(1, s.reach(color).get(key) ?? 0))} of your ${color === 'w' ? 'White' : 'Black'} games`
-                : 'Play through your opening. Drills use the moves you choose here.'}
+                : 'Choose your go-to moves. They become the answers in your drills.'}
             </p>
           </div>
           {warning && <p className="notice">{warning}</p>}
           {yours ? (
             <ul className="plain choices">
               {entry && !node?.moves.has(entry.uci) && (
-                <li><button className="link" onClick={() => add(entry.uci, true)}>{entry.san}</button>{tag}</li>
+                <li className="on"><button className="link" onClick={() => add(entry.uci, true)}>{entry.san}</button>{tag}</li>
               )}
               {moves.map((m) => {
                 const bad = mistakes.find((x) => x.mistake.uci === m.uci)
                 return (
-                  <li key={m.uci}>
+                  <li key={m.uci} className={entry?.uci === m.uci ? 'on' : ''}>
                     <button className="link" onClick={() => add(m.uci, true)}>{m.san}</button>
-                    <span className="muted small">{m.games}×</span>
+                    <span className="muted small">{plural(m.games, 'game')}</span>
                     {bad && <span className="tag missed">−{Math.round(bad.mistake.loss)}%</span>}
                     {entry?.uci === m.uci
                       ? tag
-                      : <button className="quiet" onClick={() => void choose(key, m.uci)}>Use this</button>}
+                      : <button className="quiet" aria-label={`Choose ${m.san}`} onClick={() => void choose(key, m.uci)}>Choose</button>}
                   </li>
                 )
               })}
@@ -140,10 +148,10 @@ export function Repertoire({ start }: { start: Spot }) {
             </ul>
           ) : odds.length ? <OddsTable odds={odds} onPick={(u) => add(u, false)} /> : <p className="muted">No games go further.</p>}
           {mine !== undefined && record?.uci !== ucis[mine] && !s.isHabit(color, keys[mine], ucis[mine]) && (
-            <button onClick={() => void choose(keys[mine], ucis[mine])}>Make {walk.sans[mine]} my move</button>
+            <button onClick={() => void choose(keys[mine], ucis[mine])}>Choose {walk.sans[mine]} as my go-to move</button>
           )}
           {mine !== undefined && !yours && record?.uci === ucis[mine] && s.canRemove(record) && (
-            <button onClick={() => unpick(keys[mine])}>Remove {record.san} as my move</button>
+            <button onClick={() => unpick(keys[mine], record.san)}>Remove {record.san} as my go-to move</button>
           )}
         </section>
       </div>

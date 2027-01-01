@@ -186,8 +186,12 @@ th:last-child, td:last-child { padding-right: 0; }
 .sheet header .icon-button { border: 0; margin-right: -10px; }
 .choices li { display: flex; align-items: center; gap: 12px; min-height: 48px; border-bottom: 1px solid var(--line); }
 .choices li > :last-child { margin-left: auto; }
-.chosen { display: inline-flex; align-items: center; gap: 4px; }
-.chosen .icon-button { border: 0; background: none; color: var(--muted); }
+.choices .on { margin-inline: -8px; padding-inline: 8px; border-radius: 8px; background: var(--good-bg); }
+.choices .on .tag { background: var(--card); }
+.chosen { display: inline-flex; align-items: center; gap: 6px; color: var(--good); border-color: var(--good); font-weight: 600; }
+.chosen .icon { width: 16px; height: 16px; }
+.suggested { display: inline-flex; align-items: center; gap: 4px; }
+.suggested .icon-button { border: 0; background: none; color: var(--muted); }
 .choices .link { min-width: 52px; min-height: 44px; text-align: left; }
 .account { grid-template-columns: 1fr auto auto; align-items: center; }
 /* The variation follows its opening, or goes below it on a phone. */
@@ -299,7 +303,9 @@ summary { cursor: pointer; color: var(--accent); padding: 6px 0; }
   .empty { padding: 24px 16px 20px; }
   .drill .row button, .import button { flex: 1; }
   .import .field { flex: 1 1 100%; }
-  .row.two > * { flex: 1; padding-inline: 8px; justify-content: center; }
+  .row.two > * { flex: 1; padding-inline: 8px; justify-content: center; text-align: center; }
+  .more .field { flex: 1 1 100%; }
+  .more .field input { min-width: 0; }
   .kinds .switch { margin: 0; }
   .plot, .chart .axis { touch-action: manipulation; }
   .bar-row .choice { flex: 1; }
