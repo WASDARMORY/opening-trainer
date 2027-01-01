@@ -90,3 +90,27 @@ it('runs a watched search ahead of background work, and stops it on request', as
   expect(seen).toHaveLength(before)
   expect(asked(engines[0].sent)).toEqual(['a', 'live', 'quick', 'live', 'a'])
 })
+
+it('lets a watched search go on, but soon notices an engine that died', async () => {
+  vi.useFakeTimers()
+  const engines: { hear: (line: string) => void; closed: boolean; sent: string[] }[] = []
+  const pool = new EnginePool(() => {
+    const e = { hear: (_: string) => {}, closed: false, sent: [] as string[] }
+    engines.push(e)
+    return { send: (l) => void e.sent.push(l), listen: (f) => { e.hear = f }, close: () => { e.closed = true } }
+  }, 1)
+  const live = pool.live('a w - -', { depth: 50 }, () => {})
+  engines[0].hear('info depth 20 score cp 10 pv e2e4')
+  await vi.advanceTimersByTimeAsync(4 * 60_000)
+  expect(engines[0].closed).toBe(false)
+  // Told to stop, it says nothing.
+  live.stop()
+  await vi.advanceTimersByTimeAsync(5000)
+  expect([engines[0].closed, await live.result]).toEqual([true, null])
+  // The next one never starts looking, so it is replaced within the usual time.
+  void pool.live('b w - -', { depth: 50 }, () => {})
+  await vi.advanceTimersByTimeAsync(46_000)
+  expect(engines[1].closed).toBe(true)
+  pool.close()
+  vi.useRealTimers()
+})

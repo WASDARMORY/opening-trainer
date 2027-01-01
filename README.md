@@ -43,8 +43,9 @@ own moves are not set. Your opponent's moves are only followed when you **Practi
 ignore them when choosing a reply, so you also meet what your lines don't cover. Removing a line puts back what it replaced.
 **Gaps** lists the positions you reach most often with no move set, so you can see what to save next.
 **Games** says where each game left your lines, who left them, and whether leaving cost you anything.
-Stockfish shows its three best moves as you go and keeps looking deeper, and each of your moves is
-rated. **Take back** undoes your move and the reply to it. Turn **Stockfish** off there to work
+Stockfish shows its three best moves and draws its best line on the board: a green arrow for the move, gray for
+the reply, and pale green for the move after. It keeps looking deeper for up to 5 minutes while you stay on a position,
+and the rating of your last move follows what it finds. **Take back** undoes your move and the reply to it. Turn **Stockfish** off there to work
 without hints.
 
 **Flip board.** Your own side is always at the bottom. The button with two arrows under any board turns it

@@ -26,6 +26,8 @@ export function parseInfo(text: string): (EngineLine & { index: number; depth: n
 /** Longest a search may take, in ms. A few wild positions would otherwise take minutes. */
 const CAP = 15_000
 const URGENT_CAP = 5000
+/** One you are watching goes on for as long as you stay, within reason for a phone's battery. */
+const LIVE_CAP = 5 * 60_000
 
 /** How long past its cap an engine may stay silent before it counts as dead. */
 const GRACE = 4000
@@ -38,8 +40,11 @@ export type Watch = (lines: EngineLine[], depth: number) => void
 class Engine {
   private watch: { at: number; tell: Watch } | null = null
   private lines = new Map<number, EngineLine>()
-  private done: ((lines: EngineLine[]) => void) | null = null
+  private done: ((lines: EngineLine[] | null) => void) | null = null
   private loaded = false
+  private timer: ReturnType<typeof setTimeout> | undefined
+  /** How long the search may go on once the engine shows signs of life. */
+  private allowed = 0
 
   constructor(private transport: Transport) {
     transport.listen((text) => {
@@ -50,6 +55,10 @@ class Engine {
         this.done = null
         done?.(lines)
         return
+      }
+      if (this.allowed && text.startsWith('info ')) {
+        this.expect(this.allowed)
+        this.allowed = 0
       }
       const info = parseInfo(text)
       if (!info) return
@@ -66,17 +75,26 @@ class Engine {
     return [...this.lines.entries()].sort((a, b) => a[0] - b[0]).map((e) => e[1])
   }
 
+  /** Gives up on the engine unless it answers in time. */
+  private expect(ms: number) {
+    clearTimeout(this.timer)
+    this.timer = setTimeout(() => {
+      const done = this.done
+      this.done = null
+      done?.(null)
+    }, ms)
+  }
+
   /** Gives null if the engine never answers. Phones can kill it while the app is in the background. */
   search(key: string, o: SearchOptions, cap: number, watch?: Watch): Promise<EngineLine[] | null> {
     return new Promise((resolve) => {
-      const timer = setTimeout(() => {
-        this.done = null
-        resolve(null)
-      }, cap + (this.loaded ? GRACE : LOADING))
+      // A dead engine shows within the usual time, however long the search may go on.
+      this.allowed = cap > CAP ? cap + GRACE : 0
+      this.expect(Math.min(cap, CAP) + (this.loaded ? GRACE : LOADING))
       this.lines = new Map()
       this.watch = watch ? { at: o.multipv ?? 1, tell: watch } : null
       this.done = (lines) => {
-        clearTimeout(timer)
+        clearTimeout(this.timer)
         resolve(lines)
       }
       this.transport.send(`setoption name MultiPV value ${o.multipv ?? 1}`)
@@ -88,9 +106,13 @@ class Engine {
   /** Cuts the current search short. */
   stop() {
     this.transport.send('stop')
+    if (!this.done) return
+    this.allowed = 0
+    this.expect(this.loaded ? GRACE : LOADING)
   }
 
   close() {
+    clearTimeout(this.timer)
     this.transport.close()
   }
 }
@@ -194,7 +216,7 @@ export class EnginePool {
 
   private async run(engine: Engine, job: Job) {
     this.busy.set(engine, job)
-    const lines = await engine.search(job.key, job.options, job.urgent ? URGENT_CAP : CAP, job.watch)
+    const lines = await engine.search(job.key, job.options, job.urgent ? URGENT_CAP : job.watch ? LIVE_CAP : CAP, job.watch)
     this.busy.delete(engine)
     if (lines) this.idle.push(engine)
     else {

@@ -32,9 +32,9 @@ const LOOKUP_WAIT = 2500
 /** Pause public lookups this long after Lichess refuses one. */
 const PUBLIC_PAUSE = 60_000
 
-/** Live analysis shows this many moves, and looks this much deeper than other checks. */
+/** Live analysis shows this many moves, and stops at this depth if time doesn't stop it first. */
 const LIVE_LINES = 3
-const LIVE_EXTRA = 4
+const LIVE_DEPTH = 50
 /** The first few depths change too quickly to be worth showing. */
 const LIVE_FROM = 8
 
@@ -305,10 +305,9 @@ class Store {
 
   /** Reports Stockfish's best moves as it finds them. Returns a function that stops it. */
   live(key: string, show: (live: Live) => void): () => void {
-    const depth = this.settings.deepDepth + LIVE_EXTRA
     let best = this.seen.get(key)
     if (best) show(best)
-    if (best?.done && (best.depth >= depth || !best.lines.length)) return () => {}
+    if (best?.done) return () => {}
     const legal = new Chess(fenOf(key)).moves().length
     const update = (next: Live) => {
       // A search that was pushed aside starts again, so wait until it is further than before.
@@ -322,12 +321,36 @@ class Store {
       return () => {}
     }
     let reached = 0
-    const { result, stop } = this.engines().live(key, { depth, multipv: Math.min(LIVE_LINES, legal) }, (lines, d) => {
+    const { result, stop } = this.engines().live(key, { depth: LIVE_DEPTH, multipv: Math.min(LIVE_LINES, legal) }, (lines, d) => {
       reached = d
       if (d >= LIVE_FROM) update({ key, lines, depth: d, done: false })
     })
-    void result.then((lines) => lines && update({ key, lines, depth: reached, done: true }))
+    void result.then((lines) => {
+      if (!lines) return
+      // What was found before may have been deeper. Either way, this is as far as it goes.
+      update(best && best.depth > reached ? { ...best, done: true } : { key, lines, depth: reached, done: true })
+    })
     return stop
+  }
+
+  /**
+   * What live analysis says a move costs, once it has looked deeper than the usual check.
+   * It keeps changing as the analysis goes on.
+   */
+  liveJudgement(key: string, uci: string): Judgement | null {
+    const before = this.seen.get(key)
+    if (!before?.lines.length || before.depth < this.settings.deepDepth) return null
+    const [best] = before.lines
+    let played = before.lines.find((l) => l.uci === uci)
+    if (!played) {
+      const next = play(key, uci)
+      const after = next && this.seen.get(next.key)
+      if (!after?.lines.length || after.depth < this.settings.deepDepth) return null
+      // The position after it is scored for the other side.
+      const [{ cp, mate, pv }] = after.lines
+      played = { uci, pv: [uci, ...pv], ...(mate !== undefined ? { mate: -mate } : { cp: -(cp ?? 0) }) }
+    }
+    return { loss: Math.max(0, winPct(best) - winPct(played)), after: winPct(played), best, played }
   }
 
   get pending(): number {

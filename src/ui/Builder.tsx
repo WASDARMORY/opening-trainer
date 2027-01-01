@@ -6,7 +6,7 @@ import { fenOf, play, START, turnOf } from '../core/position'
 import type { Color } from '../core/types'
 import { store, useStore } from '../services/store'
 import { Board } from './Board'
-import { LiveLines, MoveCheck, useLive } from './LiveEngine'
+import { lineArrows, LiveLines, MoveCheck, useLive } from './LiveEngine'
 import { focus, OddsTable, OpeningName, plural, Switch } from './parts'
 import { LineMoves, useFlip, useWalk, WalkBar } from './Walk'
 
@@ -87,7 +87,7 @@ export function Builder({ plan: { color, opening, lead, sans: saved, atEnd, whol
   return (
     <div className="split">
       <div className="stage">
-        <Board flipped={flip.flipped} position={key} color={color} last={ucis[at - 1]} evalAt={evalBar ? key : null} live={following ? live : undefined}
+        <Board flipped={flip.flipped} position={key} color={color} last={ucis[at - 1]} evalAt={evalBar ? key : null} live={following ? live : undefined} arrows={following ? lineArrows(live) : []}
           onMove={playing ? add : undefined} />
         <WalkBar walk={walk} flip={flip}>{!playing ? '' : yours ? 'Your move' : "Opponent's move"}</WalkBar>
       </div>

@@ -88,6 +88,8 @@ async function run(name, setup) {
     const was = Number(/Depth (\d+)/.exec(await page.locator('.panel').innerText())?.[1])
     await page.waitForFunction((n) => Number(/Depth (\d+)/.exec(document.querySelector('.panel').innerText)?.[1]) > n, was)
     check(true, `live analysis keeps going deeper than ${was}`)
+    check((await page.locator('.squares path[marker-end]').count()) === 3, 'and its best line is drawn on the board')
+    await shot('best-line')
     await play({ from: 'd1', to: 'g4', color: 'w', piece: 'q' })
     await page.locator('.move-check.bad', { hasText: 'Better:' }).waitFor({ timeout: 20_000 })
     await shot('mistake')
@@ -96,7 +98,7 @@ async function run(name, setup) {
     await square('d1').locator('[data-piece="wQ"]').waitFor()
     check(await square('f6').locator('[data-piece="bN"]').isVisible(), 'flags a bad move, and takes back both it and the reply')
     await page.getByRole('switch', { name: 'Stockfish' }).click()
-    check((await page.locator('.live-lines').count()) === 0, 'live analysis can be turned off')
+    check((await page.locator('.live-lines, .squares path[marker-end]').count()) === 0, 'live analysis can be turned off')
     await page.getByRole('switch', { name: 'Stockfish' }).click()
     // Every board turns around, and moves still land where you tap
     const whiteBelow = async () => (await square('a1').boundingBox()).y > (await square('a8').boundingBox()).y
