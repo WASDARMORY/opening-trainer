@@ -83,10 +83,10 @@ export function planFrom(color: Color, keys: string[], ucis: string[], sans: str
   const ply = sans.length
   const end = fullLength(color, MAX_MOVES)
   if (!ply) return null
-  if (ply < end && !(over && ply >= fullLength(color, MIN_MOVES))) return { color, opening: nameOpening(keys).opening, lead: sans }
+  if (ply < end && !(over && ply >= fullLength(color, MIN_MOVES))) return { color, opening: nameOpening(keys).opening, lead: sans, whole: true }
   const start = firstUnset(color, keys, ucis.slice(0, end), from)
   if (start < 0) return null
-  return { color, opening: nameOpening(keys.slice(0, end + 1)).opening, lead: sans.slice(0, start), sans: sans.slice(0, end), atEnd: true }
+  return { color, opening: nameOpening(keys.slice(0, end + 1)).opening, lead: sans.slice(0, start), sans: sans.slice(0, end), atEnd: true, whole: true }
 }
 
 /** Your own moves from a point on, and how many of them you set. */

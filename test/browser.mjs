@@ -130,7 +130,7 @@ try {
   await page.getByRole('button', { name: /^Play the line/ }).waitFor()
   await page.getByRole('button', { name: /^Review/ }).click()
   await page.getByRole('heading', { name: 'Checking your games' }).or(page.getByRole('button', { name: 'Start', exact: true })).first().waitFor()
-  check((await page.getByText('No mistakes to review').count()) === 0, 'Review waits for the first check, without blaming your options')
+  check((await page.getByText('Nothing to review').count()) === 0, 'Review waits for the first check, without blaming your options')
   await tab('Games')
   await page.getByRole('heading', { name: '12 games' }).waitFor()
   await page.getByRole('status').waitFor({ state: 'detached', timeout: 90_000 })
@@ -350,8 +350,10 @@ try {
   check(/^Not set by you/.test(await page.locator('.origin').innerText()) && await page.getByRole('button', { name: 'Save from here' }).isVisible(), `says the answer isn't one you set: ${(await page.locator('.origin').innerText()).replace('\n', ', ')}`)
 
   // Playing on from a position, past the end of anyone's games
+  // Always Stockfish's first choice, as the moves played below are only right against some replies
+  await page.evaluate(() => { window.chance = Math.random; Math.random = () => 0 })
   await page.getByRole('button', { name: 'Play on' }).click()
-  await page.getByText('Stockfish is replying').waitFor({ timeout: 20_000 })
+  await page.locator('.origin').getByText(/^Stockfish played /).waitFor({ timeout: 20_000 })
   const played = await lead()
   check(/^No move set here\s+Stockfish played /.test(await page.locator('.origin.engine').innerText()), 'and says when Stockfish picks the reply')
   check(played.includes(`5. exd5 ${right} 6.`), `plays on from the position: ${played.slice(-16)}`)
@@ -380,6 +382,7 @@ try {
   await move('c7', 'c6')
   await page.getByText('Line finished').waitFor({ timeout: 20_000 })
   check((await misses.count()) === 0, 'practice lines stop at move 6, and a move you got right is no longer listed')
+  await page.evaluate(() => { Math.random = window.chance })
   await shot('play-on')
   // On a phone by swiping back, which has to do the same as the button
   await (phone ? page.goBack() : page.getByRole('button', { name: 'Back to drill' }).click())

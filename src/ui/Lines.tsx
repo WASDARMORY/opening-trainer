@@ -1,16 +1,17 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { findOpenings, fullLength, GOOD_MOVES, groupLines, POPULAR, type LineGroup } from '../core/lines'
+import type { Gap } from '../core/coverage'
 import { playedOpenings } from '../core/model'
-import { numbered } from '../core/position'
+import { entryId, numbered, play, START, turnOf } from '../core/position'
 import type { Color } from '../core/types'
-import { useStore } from '../services/store'
+import { store, useStore } from '../services/store'
 import type { Spot } from './App'
 import { useLayer } from './back'
 import { Builder, side, type Plan } from './Builder'
 import { DrillHost } from './DrillHost'
 import { Icon, IconButton } from './Icon'
 import { LineDrill } from './LineDrill'
-import { Choice, OpeningName } from './parts'
+import { Choice, OpeningName, pct, plural } from './parts'
 
 type Screen = { at: 'choose' } | { at: 'build'; plan: Plan } | { at: 'practice'; from: Spot }
 
@@ -70,9 +71,50 @@ export function Lines({ back }: { back: () => void }) {
           </p>
         )}
       </section>
+      <Gaps fill={(g) => build(planFor(g, groups))} />
       {groups.map((g) => <Group key={g.color + g.lead.join() + g.opening} group={g} build={build} remove={(id) => void remove(id)}
         practice={() => show({ at: 'practice', from: { color: g.color, sans: g.lead } })} />)}
     </>
+  )
+}
+
+/** Where a new line from a gap goes: with the lines it branches off, or else on its own. */
+function planFor({ color, sans, opening }: Gap, groups: LineGroup[]): Plan {
+  const keys = [START]
+  for (const san of sans) keys.push(play(keys.at(-1)!, san)!.key)
+  const near = groups
+    .filter((g) => g.color === color && g.lead.length < sans.length && g.lead.every((san, i) => san === sans[i]))
+    .filter((g) => sans.every((san, i) => i < g.lead.length || turnOf(keys[i]) !== color || store.setMoves(color, keys[i]).some((m) => m.san === san)))
+    .sort((a, b) => b.lead.length - a.lead.length)[0]
+  // Without a move of yours on the way, there is no line to branch off yet.
+  return near ? { color, opening: near.opening, lead: near.lead, sans, atEnd: true } : { color, opening, lead: sans, whole: true }
+}
+
+/** What to save next: the positions you reach most often with no move set. */
+function Gaps({ fill }: { fill: (g: Gap) => void }) {
+  const s = useStore()
+  const [shown, setShown] = useState(3)
+  const gaps = s.gaps()
+  if (!gaps.length) return null
+  return (
+    <section className="panel" aria-label="Gaps">
+      <div>
+        <h2>Gaps</h2>
+        <p className="muted small">Positions you reach most with no move set. Pick one to save a line.</p>
+      </div>
+      <ul className="plain openings-list">
+        {gaps.slice(0, shown).map((g) => (
+          <li key={entryId(g.color, g.key)}>
+            <button onClick={() => fill(g)}>
+              <strong>{numbered(g.sans, 0)}</strong>
+              <span className="muted small">{g.opening}</span>
+              <span className="muted small">As {side(g.color)} · {g.games ? plural(g.games, 'game') : 'Not in your games yet'} · about {pct(g.reach)} of the time</span>
+            </button>
+          </li>
+        ))}
+      </ul>
+      {gaps.length > shown && <button onClick={() => setShown(shown + 10)}>Show more</button>}
+    </section>
   )
 }
 

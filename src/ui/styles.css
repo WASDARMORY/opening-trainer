@@ -255,6 +255,8 @@ input[type=search] { appearance: none; flex: 0 1 280px; min-width: 0; text-overf
 .games li:has(.slip:active) { opacity: .6; }
 .games .about a { position: relative; z-index: 1; }
 .games .about a::after { content: ''; position: absolute; inset: -12px -10px -10px; }
+.games .left { position: relative; z-index: 1; min-height: 32px; text-align: left; justify-self: start; }
+.games .left.bad { color: var(--bad); }
 .about { flex: 1; min-width: 0; display: grid; }
 .opening { overflow-wrap: anywhere; }
 /* Above a board there is one line to spare. Details has the whole name. */

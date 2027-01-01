@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { numbered } from '../core/position'
 import type { Game } from '../core/types'
 import { useStore } from '../services/store'
+import type { Spot } from './App'
 import { keep, kept } from './back'
 import { Icon, IconButton } from './Icon'
 import { ImportForm } from './ImportForm'
@@ -29,7 +30,7 @@ interface Setup {
 }
 const SETUP: Setup = { show: 'all', find: '', shown: 50 }
 
-export function Games({ see }: { see: (game: Game) => void }) {
+export function Games({ see, open }: { see: (game: Game) => void; open: (spot: Spot) => void }) {
   const s = useStore()
   const [editing, setEditing] = useState(false)
   const [setup, setSetup] = useState(() => kept<Setup>() ?? SETUP)
@@ -72,6 +73,7 @@ export function Games({ see }: { see: (game: Game) => void }) {
           {games.length > 0 && <ul className="plain panel games">
             {games.slice(0, shown).map((g) => {
               const m = g.analysis?.mistake
+              const left = s.left(g)
               return (
                 <li key={g.id}>
                   <span className={`result ${g.result}`} title={{ win: 'Won', loss: 'Lost', draw: 'Drew' }[g.result]}>
@@ -83,6 +85,13 @@ export function Games({ see }: { see: (game: Game) => void }) {
                       {g.endTime > 0 && `${day(g.endTime)} · `}
                       {g.color === 'w' ? 'White' : 'Black'} vs {g.url ? <a href={g.url} target="_blank" rel="noreferrer">{g.opponent}</a> : g.opponent}
                     </span>
+                    {left && (
+                      <button className={`link small left ${left.loss ? 'bad' : ''}`}
+                        onClick={() => { keep(setup); open({ color: g.color, sans: g.sans.slice(0, left.by === 'you' ? left.ply : left.ply + 1) }) }}>
+                        {left.by === 'you' ? 'You' : 'They'} left your line: {numbered([left.san], left.ply)}, not {left.line.join(' or ')}
+                        {left.loss !== undefined && (left.loss ? ` (−${Math.round(left.loss)}%)` : ' (no harm)')}
+                      </button>
+                    )}
                   </span>
                   {!g.analysis ? !s.working && <span className="muted small">Not checked</span> : m ? (
                     <button className="slip" aria-label={`First mistake: ${numbered([m.san], m.ply)}`}

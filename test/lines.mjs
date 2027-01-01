@@ -366,6 +366,84 @@ async function keeps() {
     await click('b1', 'c3')
     await page.getByText('Nc3 is fine, but not in your line. Try again').waitFor()
     check(true, 'practicing the line plays them, and your answer there has to be the saved one')
+
+    // What your games say about your lines
+    const gameOf = (id, text) => {
+      const moves = movesOf(text)
+      const key = (fen) => fen.split(' ').slice(0, 4).join(' ')
+      return {
+        id, endTime: Date.now() - 86_400_000, timeClass: 'rapid', rated: true, color: 'w', userRating: 1200, opponent: id, result: 'win',
+        ucis: moves.map((m) => m.from + m.to), sans: moves.map((m) => m.san), keys: [key(moves[0].before), ...moves.map((m) => key(m.after))], eco: 'C25', opening: 'Vienna Game',
+      }
+    }
+    await restore({ ...built, games: [
+      gameOf('rival1', '1. e4 e5 2. Nc3 Nc6 3. Bc4 Nf6 4. d3 Bc5'), gameOf('rival2', '1. e4 e5 2. Nc3 Nc6 3. Bc4 Bc5 4. d3 d6'),
+      gameOf('rival3', '1. e4 e5 2. Nc3 Nf6 3. Nf3 Nc6 4. d4 exd4'),
+    ] })
+    const shot = (what) => folder && page.screenshot({ path: `${folder}/lines-data-${what}.png` })
+    await page.setViewportSize({ width: 390, height: 780 })
+    await nav('Games')
+    await page.getByText(/^You left your line: 3\. Nf3, not f4/).waitFor()
+    await shot('games')
+    check((await page.getByText('They left your line: 2... Nc6, not Nf6').count()) === 2, 'games say where you or your opponent left your line')
+    await page.getByText(/^You left your line/).click()
+    await page.getByText('Your move', { exact: true }).waitFor()
+    check(await page.locator('[data-square="f2"] [data-piece="wP"]').isVisible() && await page.locator('[data-square="f6"] [data-piece="bN"]').isVisible(), 'and opens that position')
+
+    await page.getByRole('button', { name: 'Reset to the position' }).click()
+    await page.getByRole('button', { name: 'My lines' }).first().click()
+    const gaps = page.getByRole('region', { name: 'Gaps' })
+    const gap = gaps.getByRole('button', { name: /^1\. e4 e5 2\. Nc3 Nc6 Vienna/ })
+    check(/As White · 2 games/.test(await gap.innerText()), 'gaps list positions you reach with no move set')
+    await shot('gaps')
+    await gap.click()
+    await page.getByText('Your move', { exact: true }).waitFor()
+    for (const m of movesOf(B).slice(4)) await click(m.from, m.to)
+    await page.getByRole('button', { name: 'Save line' }).click()
+    await page.getByText('Line saved').waitFor()
+    await page.getByRole('button', { name: 'Done' }).click()
+    await page.getByRole('region', { name: 'Vienna Game as White' }).locator('li').nth(1).waitFor()
+    check((await gap.count()) === 0, 'saving a line closes the gap, and joins the line it branches off')
+
+    // Your moves come round in Review
+    await nav('Drill')
+    await page.getByRole('button', { name: 'Review', exact: true }).click()
+    await page.getByText('moves in your lines').or(page.getByText('moves you saved in your lines')).waitFor()
+    await shot('review-setup')
+    await page.getByRole('button', { name: 'Start', exact: true }).click()
+    await page.getByText('Find the move you saved').waitFor()
+    check(await page.locator('.origin').getByText('You set a move here').isVisible(), 'review asks for moves from your lines')
+    await page.getByRole('button', { name: 'Show answer' }).click()
+    await page.locator('.todo strong').waitFor()
+    await shot('review')
+    check(true, 'and shows the one you saved')
+
+    // A line saved from a drill can set the moves that led there
+    await page.setViewportSize({ width: 1200, height: 860 })
+    const black = ['e4', 'c6', 'd4', 'd5']
+    await restore({ ...old, entries: [], lines: [{ id: `b|2|${black.join(' ')}`, color: 'b', opening: 'Caro-Kann Defense', start: 2, sans: black, createdAt: 1, before: {} }] })
+    await nav('Drill')
+    await page.getByRole('button', { name: 'Play the line' }).click()
+    await page.getByRole('button', { name: 'White', exact: true }).click()
+    await page.getByRole('button', { name: 'Start', exact: true }).click()
+    await page.locator('[data-square="e2"] [data-piece]').waitFor()
+    await click('e2', 'e4')
+    await page.locator('.origin').getByText(/^Stockfish played/).waitFor({ timeout: 20_000 })
+    await page.getByRole('button', { name: 'Save from here' }).click()
+    await page.getByRole('switch', { name: 'Set the moves before this too' }).click()
+    for (let i = 0; i < 9; i++) {
+      await page.locator('.live-lines .link').first().click()
+      await page.waitForFunction((n) => document.querySelectorAll('.line-moves button').length === n, i + 1)
+      if (i < 8) await page.locator('.live-lines .link').first().waitFor()
+    }
+    await page.setViewportSize({ width: 390, height: 780 })
+    await shot('include')
+    await page.setViewportSize({ width: 1200, height: 860 })
+    await page.getByRole('button', { name: 'Save line' }).click()
+    await page.getByText('Line saved').waitFor()
+    await page.getByRole('button', { name: 'Done' }).click()
+    const whole = await save()
+    check(whole.entries.length === 6 && whole.entries.some((e) => e.san === 'e4') && whole.lines.find((l) => l.color === 'w').start === 0, 'saving from a drill can set the moves before it too')
     await context.close()
   } catch (e) {
     console.error('data', String(e), '\nOn screen:\n' + (await page.locator('main').innerText().catch(() => '')).slice(0, 700))
