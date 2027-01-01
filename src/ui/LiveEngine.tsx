@@ -1,13 +1,27 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, useSyncExternalStore } from 'react'
 import { TOLERANCE, whiteScore, type Judgement } from '../core/analyze'
 import { numbered, play, toSan } from '../core/position'
 import type { Live } from '../core/types'
 import { store } from '../services/store'
+import type { Arrow } from './Board'
 
-/** Stockfish's analysis of a position, updated as it looks deeper. Null until there is some. */
+const onSight = (tell: () => void) => {
+  document.addEventListener('visibilitychange', tell)
+  return () => document.removeEventListener('visibilitychange', tell)
+}
+
+/** Stockfish's best line for the board: its move, the reply to it, and the move after that. */
+export const lineArrows = (live: Live | null): Arrow[] =>
+  (live?.lines[0]?.pv ?? []).slice(0, 3).map((uci, i) => ({ uci, tone: (['best', 'reply', 'then'] as const)[i] }))
+
+/**
+ * Stockfish's analysis of a position, looking deeper for as long as you stay on it. Null
+ * until there is some. It rests while the app is out of sight.
+ */
 export function useLive(key: string, on: boolean): Live | null {
   const [live, setLive] = useState<Live | null>(null)
-  useEffect(() => (on ? store.live(key, setLive) : undefined), [key, on])
+  const inSight = useSyncExternalStore(onSight, () => !document.hidden)
+  useEffect(() => (on && inSight ? store.live(key, setLive) : undefined), [key, on, inSight])
   return on && live?.key === key ? live : null
 }
 
@@ -36,7 +50,7 @@ export function LiveLines({ position, ply, live, onPick }: {
   )
 }
 
-/** How good a move you just played is, with a way to take it back. */
+/** How good a move you just played is, kept up to date by the live analysis, with a way to take it back. */
 export function MoveCheck({ position, uci, san, check, takeBack }: {
   position: string
   uci: string
@@ -56,8 +70,9 @@ export function MoveCheck({ position, uci, san, check, takeBack }: {
     }
   }, [id, position, uci, check])
 
-  const ready = check && found?.id === id
-  const j = ready ? found.j : null
+  const deeper = check ? store.liveJudgement(position, uci) : null
+  const ready = check && (!!deeper || found?.id === id)
+  const j = deeper ?? (ready ? found!.j : null)
   const tone = !j || (j.loss >= TOLERANCE && j.loss < store.settings.threshold) ? '' : j.loss < TOLERANCE ? 'good' : 'bad'
   const better = j && j.loss >= TOLERANCE ? play(position, j.best.uci)?.san : undefined
   const text = !check ? '' : !ready ? 'Checking…' : !j ? 'Could not check'
