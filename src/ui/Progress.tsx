@@ -102,14 +102,17 @@ export function Progress({ see }: { see: (color: Color, family: string) => void 
                 </tr>
               </thead>
               <tbody>
-                {(all ? openings : openings.slice(0, 8)).map((o) => (
+                {(all ? openings : openings.slice(0, 8)).map((o) => {
+                  const side = <small className="side-note">as {o.color === 'w' ? 'White' : 'Black'}</small>
+                  return (
                   <tr key={o.color + o.family}>
-                    <td>{o.mistakeRate > 0 ? <button className="link" onClick={() => see(o.color, o.family)}>{o.family}</button> : o.family} <small className="side-note">as {o.color === 'w' ? 'White' : 'Black'}</small></td>
+                    <td>{o.mistakeRate > 0 ? <button className="to-mistakes" onClick={() => see(o.color, o.family)}><span>{o.family}</span> {side}</button> : <>{o.family} {side}</>}</td>
                     <td className="num">{o.games}</td>
                     <td className="num">{pct(o.score)}</td>
                     <td className="num">{pct(o.mistakeRate)}</td>
                   </tr>
-                ))}
+                  )
+                })}
               </tbody>
             </table>
             {openings.length > 8 && !all && <button onClick={() => setAll(true)}>Show all {openings.length}</button>}

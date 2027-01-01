@@ -184,9 +184,12 @@ th:last-child, td:last-child { padding-right: 0; }
 .chosen .icon-button { border: 0; background: none; color: var(--muted); }
 .choices .link { min-width: 52px; min-height: 44px; text-align: left; }
 .account { grid-template-columns: 1fr auto auto; align-items: center; }
-.games { gap: 0; padding-block: 4px; }
+.panel.games { gap: 0; padding: 4px 16px; }
 .games li { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--line); }
 .games li:last-child { border: 0; }
+/* The opponent's name opens the game; tapping anywhere on its details works too. */
+.games .about { position: relative; }
+.games .about a::after { content: ''; position: absolute; inset: -10px 0; }
 .about { flex: 1; min-width: 0; display: grid; }
 .opening { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .result { flex: none; width: 26px; height: 26px; border-radius: 6px; display: grid; place-items: center; font-weight: 700; font-size: .8rem; background: var(--bg); color: var(--muted); }
@@ -218,6 +221,9 @@ th:last-child, td:last-child { padding-right: 0; }
 .days span { flex: 1; min-width: 0; text-align: center; white-space: nowrap; }
 summary { cursor: pointer; color: var(--accent); padding: 6px 0; }
 .side-note { display: block; }
+/* Fills its cell, so the whole name is easy to tap. */
+.to-mistakes { display: block; width: 100%; min-height: 44px; margin: -7px 0; padding: 7px 0; border: 0; background: none; text-align: left; font-weight: 400; }
+.to-mistakes span { color: var(--accent); text-decoration: underline; font-weight: 600; }
 .counts { display: flex; flex-wrap: wrap; gap: 8px 18px; }
 
 /* Main menu */

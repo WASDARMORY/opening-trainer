@@ -122,6 +122,16 @@ try {
   await page.getByRole('status').waitFor({ state: 'detached', timeout: 90_000 })
   check((await page.getByText('Not checked').count()) === 0, 'imports 12 standard games, skips the variant, checks them all')
   await shot('games')
+  const inset = await page.locator('.games li').evaluateAll((all) => Math.min(...all.map((li) => li.parentElement.getBoundingClientRect().right - li.lastElementChild.getBoundingClientRect().right)))
+  check(inset >= 12, `nothing in the list of games touches its edge (${inset}px)`)
+  // What a finger lands on across a game's details, and on the button beside them
+  const hits = await page.locator('.games li').first().evaluate((li) => {
+    const r = li.querySelector('.about').getBoundingClientRect()
+    const at = (x, y) => document.elementFromPoint(x, y)?.closest('a, button')?.tagName
+    const slip = li.querySelector('button')?.getBoundingClientRect()
+    return { links: [[r.left + 4, r.top + 4], [r.right - 4, r.top + 4], [r.left + 4, r.bottom - 4]].map(([x, y]) => at(x, y)), slip: slip && at(slip.left + 3, slip.top + 3) }
+  })
+  check(hits.links.every((t) => t === 'A') && hits.slip !== 'A', 'tapping a game anywhere on its details opens it, and its mistake still has its own button')
   await page.getByRole('button', { name: 'First mistake: 2... f6' }).first().click()
   await page.getByText('win chance').first().waitFor()
   await page.locator('.reason').waitFor()
@@ -457,7 +467,7 @@ try {
   const linked = await openings.locator('button').count()
   for (let i = 0; i < linked; i++) {
     const row = openings.filter({ has: page.locator('button') }).nth(i)
-    const [name, played, rate] = [await row.locator('button').innerText(), Number(await row.locator('td').nth(1).innerText()), parseInt(await row.locator('td').nth(3).innerText())]
+    const [name, played, rate] = [await row.locator('button span').innerText(), Number(await row.locator('td').nth(1).innerText()), parseInt(await row.locator('td').nth(3).innerText())]
     await row.locator('button').click()
     await rows.first().waitFor()
     const shown = (await rows.allInnerTexts()).reduce((n, t) => n + Number(/(\d+) games?/.exec(t)[1]), 0)
@@ -465,7 +475,7 @@ try {
     await page.goBack()
     await page.getByRole('heading', { name: 'By opening' }).waitFor()
   }
-  check(linked > 1, 'openings with mistakes can be tapped')
+  check(linked > 1 && (await openings.locator('button').first().boundingBox()).height >= 44, 'openings with mistakes are easy to tap')
 
   // PGN files
   await tab('Games')
