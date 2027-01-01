@@ -58,8 +58,8 @@ export function Lines({ back }: { back: () => void }) {
         <div>
           <h2>My lines</h2>
           <p className="muted small">
-            {groups.length ? 'The set moves for both sides in your drills.'
-              : `Pick an opening, then play both sides to move ${BUILD_MOVES}. Your moves become the answers in drills, and your opponent's the replies you get.`}
+            {groups.length ? 'Your moves here are the answers in drills. Practice plays the opponent\'s too.'
+              : `Pick an opening, then play both sides to move ${BUILD_MOVES}. Your moves become the answers in drills. Practice a line to get your opponent's replies too.`}
           </p>
         </div>
         <div className="row"><button className={groups.length ? '' : 'primary'} onClick={() => show({ at: 'choose' })}>{groups.length ? 'Add an opening' : 'Choose an opening'}</button></div>

@@ -111,7 +111,7 @@ export function LineDrill({ from, back, built }: { from: Spot | null; back: () =
       const { drill } = store.settings
       if (Math.ceil(ply / 2) >= drill.lineMoves) return setOver('Line finished')
       const [next] = await Promise.all([
-        store.reply(line.color, line.keys).catch(() => null),
+        store.reply(line.color, line.keys, built).catch(() => null),
         new Promise((r) => setTimeout(r, THINK)),
       ])
       if (run.current !== id) return
@@ -120,7 +120,7 @@ export function LineDrill({ from, back, built }: { from: Spot | null; back: () =
       setReply(next)
       push(next.uci, next.set ? 'line' : next.odds.length ? 'games' : 'engine')
     })()
-  }, [round, yours, over, line.keys, ply, line.color, push])
+  }, [round, yours, over, line.keys, ply, line.color, push, built])
 
   const { why, moves } = useWhy(
     wrong && { color: line.color, key, ply, bad: wrong.uci, good: wrong.right, punish: wrong.punish },
