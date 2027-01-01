@@ -154,6 +154,13 @@ export interface DrillSettings {
   line: Factors
 }
 
+/** An opening kept at the top, with the moves that reach it. */
+export interface Pin {
+  color: Color
+  opening: string
+  lead: string[]
+}
+
 export interface Settings {
   /** Raised when saved settings need a one-time change; see upgradeSettings. */
   version: number
@@ -171,6 +178,8 @@ export interface Settings {
   lichessToken: string
   /** Games up to this time have been through "Fix my last games". */
   fixedUpTo: number
+  /** Openings kept at the top, in the order you pinned them. */
+  pinned: Pin[]
   drill: DrillSettings
 }
 
@@ -187,6 +196,7 @@ export const DEFAULT_SETTINGS: Settings = {
   deepDepth: 18,
   lichessToken: '',
   fixedUpTo: 0,
+  pinned: [],
   drill: {
     color: 'both',
     openings: [],

@@ -1,6 +1,6 @@
 import { Chess, type Square } from 'chess.js'
 import { fenOf, play, START, turnOf } from './position'
-import type { BuiltLine, Color, Game } from './types'
+import type { BuiltLine, Color, Game, Pin } from './types'
 
 /** A built line can be saved from this move on, is usually long enough at the next, and has to end at the last. */
 export const MIN_MOVES = 6
@@ -91,6 +91,18 @@ export function groupLines(lines: BuiltLine[]): LineGroup[] {
   }
   return [...groups.values()]
 }
+
+const samePin = (a: Pin, b: Pin) => a.color === b.color && a.opening === b.opening && a.lead.join() === b.lead.join()
+export const isPinned = (pins: Pin[], p: Pin) => pins.some((x) => samePin(x, p))
+/** Pins an opening after the others, or takes its pin away. */
+export const togglePin = (pins: Pin[], { color, opening, lead }: Pin): Pin[] =>
+  isPinned(pins, { color, opening, lead }) ? pins.filter((x) => !samePin(x, { color, opening, lead })) : [...pins, { color, opening, lead }]
+
+/** Pinned openings first, in the order you pinned them, even those with no lines yet. */
+export const pinnedFirst = (groups: LineGroup[], pins: Pin[]): LineGroup[] => [
+  ...pins.map((p) => groups.find((g) => samePin(g, p)) ?? { ...p, lines: [] }),
+  ...groups.filter((g) => !isPinned(pins, g)),
+]
 
 /** The openings you have lines in, those you reach most in your games first. */
 export function mostPlayed(groups: LineGroup[], games: Pick<Game, 'color' | 'keys'>[]): LineGroup[] {

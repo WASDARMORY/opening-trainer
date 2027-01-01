@@ -11,6 +11,7 @@ const PATHS = {
   reset: 'M4 5v5h5M4.6 10A8 8 0 1 1 4 13',
   flip: 'M8 20V4M4 8l4-4 4 4M16 4v16M12 16l4 4 4-4',
   options: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4',
+  pin: 'M9 4h6M10 4v6l-3 4h10l-3-4V4M12 14v6',
   close: 'M6 6l12 12M18 6L6 18',
   pause: 'M9 6v12M15 6v12',
   play: 'M8 5.5v13l10.5-6.5z',

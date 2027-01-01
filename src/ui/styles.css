@@ -266,6 +266,17 @@ th:last-child, td:last-child { padding-right: 0; }
 .opening-tile .mini { margin-bottom: 4px; }
 .opening-tile strong { font-size: .84rem; line-height: 1.25; font-weight: 600; overflow-wrap: anywhere; }
 .opening-tile .small { font-size: .78rem; }
+.choose { overflow-anchor: none; }
+.opening-slot { position: relative; min-width: 0; display: grid; align-content: start; }
+.pin { color: var(--muted); }
+.pin[aria-pressed=true] { color: var(--accent); border-color: var(--accent); }
+.pin[aria-pressed=true] .icon { fill: currentColor; }
+/* Small, to leave the picture clear, with more room to tap around it. */
+.opening-slot .pin { position: absolute; top: 4px; right: 4px; width: 30px; min-height: 30px; border-radius: 50%; border-color: transparent; background: var(--card); box-shadow: 0 1px 4px rgb(0 0 0 / .35); }
+.opening-slot .pin::after { content: ''; position: absolute; inset: -5px; }
+.opening-slot .pin .icon { width: 17px; height: 17px; }
+.opening-slot .pin[aria-pressed=true] { background: var(--accent); color: var(--accent-ink); }
+.opening-head .pin { margin-left: auto; align-self: start; }
 .opening-head { display: flex; align-items: center; gap: 12px; }
 .opening-head .mini { flex: none; width: 76px; }
 .opening-head > div { min-width: 0; }

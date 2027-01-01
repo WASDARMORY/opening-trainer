@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
 import ranks from '../src/data/ranks.json'
-import { covers, development, findOpenings, fullLength, groupLines, lineId, mostPlayed, setAt, setBy } from '../src/core/lines'
+import { covers, development, findOpenings, fullLength, groupLines, lineId, mostPlayed, pinnedFirst, setAt, setBy, togglePin } from '../src/core/lines'
 import { nameOpening, play, START } from '../src/core/position'
 import type { BuiltLine, Color } from '../src/core/types'
 import starts from '../src/data/starts.json'
@@ -86,4 +86,15 @@ it('puts openings you reach most in your games first', () => {
   // Reached as the other color doesn't count
   const other = { color: 'b' as const, keys: gambit.keys }
   expect(mostPlayed(groups, [gambit, caro, caro, other, other]).map((g) => g.opening)).toEqual(['Caro-Kann Defense', "Queen's Gambit", 'Italian Game'])
+})
+
+it('keeps pinned openings first, with or without lines', () => {
+  const groups = groupLines([{ id: '1', color: 'w', opening: 'Italian Game', start: 2, sans: ['e4', 'e5', 'Nf3'], createdAt: 1, before: {} }, { id: '2', color: 'w', opening: 'Vienna Game', start: 3, sans: ['e4', 'e5', 'Nc3', 'Nf6', 'f4'], createdAt: 1, before: {} }])
+  const caro = { color: 'w' as const, opening: 'Caro-Kann Defense', lead: ['e4', 'c6'] }
+  const vienna = { color: 'w' as const, opening: 'Vienna Game', lead: ['e4', 'e5', 'Nc3'] }
+  const pins = togglePin(togglePin([], caro), vienna)
+  expect(pinnedFirst(groups, pins).map((g) => `${g.opening} ${g.lines.length}`)).toEqual(['Caro-Kann Defense 0', 'Vienna Game 1', 'Italian Game 1'])
+  expect(togglePin(pins, { ...caro })).toEqual([vienna])
+  // The same opening as the other color is another pin
+  expect(togglePin(pins, { ...caro, color: 'b' })).toHaveLength(3)
 })
