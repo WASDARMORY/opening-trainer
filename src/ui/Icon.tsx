@@ -9,6 +9,7 @@ const PATHS = {
   back: 'M15 5l-7 7 7 7',
   forward: 'M9 5l7 7-7 7',
   reset: 'M4 5v5h5M4.6 10A8 8 0 1 1 4 13',
+  flip: 'M8 20V4M4 8l4-4 4 4M16 4v16M12 16l4 4 4-4',
   options: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4',
   close: 'M6 6l12 12M18 6L6 18',
   pause: 'M9 6v12M15 6v12',
@@ -24,8 +25,8 @@ export const Icon = ({ name }: { name: IconName }) => (
   </svg>
 )
 
-export const IconButton = (p: { icon: IconName; label: string; onClick: () => void; disabled?: boolean; className?: string }) => (
-  <button className={`icon-button ${p.className ?? ''}`} aria-label={p.label} title={p.label} disabled={p.disabled} onClick={p.onClick}>
+export const IconButton = (p: { icon: IconName; label: string; onClick: () => void; disabled?: boolean; pressed?: boolean; className?: string }) => (
+  <button className={`icon-button ${p.className ?? ''}`} aria-label={p.label} aria-pressed={p.pressed} title={p.label} disabled={p.disabled} onClick={p.onClick}>
     <Icon name={p.icon} />
   </button>
 )

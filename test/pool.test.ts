@@ -64,3 +64,29 @@ it('replaces an engine that has died, and tries again', async () => {
   expect(await result).toHaveLength(1)
   vi.useRealTimers()
 })
+
+it('runs a watched search ahead of background work, and stops it on request', async () => {
+  const { engines, create } = fake()
+  const pool = new EnginePool(create, 1)
+  void pool.search('a w - -', { depth: 18 })
+  void pool.search('b w - -', { depth: 18 })
+  const seen: number[] = []
+  const live = pool.live('live w - -', { depth: 22 }, (_, depth) => seen.push(depth))
+  const flushed = () => new Promise((r) => setTimeout(r))
+  await flushed()
+  expect(asked(engines[0].sent)).toEqual(['a', 'live'])
+  // An urgent search still comes first, and the watched one picks up again after it.
+  const quick = pool.search('quick w - -', { depth: 12, urgent: true })
+  await flushed()
+  engines[0].answer()
+  await quick
+  await flushed()
+  expect(asked(engines[0].sent)).toEqual(['a', 'live', 'quick', 'live'])
+  const before = seen.length
+  expect(before).toBeGreaterThan(0)
+  live.stop()
+  expect(await live.result).toBeNull()
+  await flushed()
+  expect(seen).toHaveLength(before)
+  expect(asked(engines[0].sent)).toEqual(['a', 'live', 'quick', 'live', 'a'])
+})

@@ -499,6 +499,13 @@ try {
   await move('e2', 'e4')
   await page.getByText('Your move', { exact: true }).first().waitFor()
   check((await page.locator('[data-square$="7"] [data-piece="bP"]').count()) < 8, 'the opponent answers by itself in the repertoire')
+  // Going back while a reply is on its way leaves the line alone
+  await move('a2', 'a3')
+  for (let i = 0; i < 2; i++) await page.getByRole('button', { name: 'Back', exact: true }).click()
+  await page.waitForTimeout(1200)
+  check((await page.locator('[data-piece="bP"]').count()) === 8 && (await page.locator('[data-square$="7"] [data-piece="bP"]').count()) === 8, 'stepping back never triggers a reply')
+  await page.getByRole('button', { name: 'Forward' }).click()
+  await page.getByText('Your move', { exact: true }).first().waitFor()
   // Nothing gives your move away, but what the opponent could have played is there
   const given = async () => [await page.locator('.choices .link, .choices .quiet').count(), await page.locator('.stage svg path[marker-end], .stage svg line').count()]
   const hiddenMoves = page.getByRole('button', { name: 'Show my moves' }).or(page.getByText('New to you'))

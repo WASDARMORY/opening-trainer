@@ -1,16 +1,25 @@
 import { useEffect, useState } from 'react'
 import { whiteScore, type WhiteScore } from '../core/analyze'
-import type { Color } from '../core/types'
+import type { Color, Live } from '../core/types'
 import { store } from '../services/store'
 
 /** Let quick play pass by before spending time on a deeper look. */
 const SETTLE = 500
 
-/** Stockfish's view of a position. The light part grows as White does better. */
-export function EvalBar({ position, color }: { position: string; color: Color }) {
+/**
+ * Stockfish's view of a position. The light part grows as White does better. Give it live
+ * analysis (null until there is some) to follow that instead of searching by itself.
+ */
+export function EvalBar({ position, color, live }: { position: string; color: Color; live?: Live | null }) {
   const [score, setScore] = useState<WhiteScore | null>(null)
 
+  const follows = live !== undefined
   useEffect(() => {
+    if (live) setScore(whiteScore(live.key, live.lines[0]))
+  }, [live])
+
+  useEffect(() => {
+    if (follows) return
     let current = true
     const look = async (depth: number) => {
       const [line] = await store.search(position, { depth, urgent: depth === store.settings.quickDepth })
@@ -23,7 +32,7 @@ export function EvalBar({ position, color }: { position: string; color: Color })
       current = false
       clearTimeout(timer)
     }
-  }, [position])
+  }, [position, follows])
 
   const white = score?.win ?? 50
   return (
