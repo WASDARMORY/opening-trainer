@@ -5,6 +5,8 @@ interface Step {
   view?: unknown
   layer?: number
   y?: number
+  /** How a list was set up, for coming back to it. */
+  kept?: unknown
 }
 
 const now = () => (history.state ?? {}) as Step
@@ -14,6 +16,10 @@ export function step(next: Step) {
   history.replaceState({ ...now(), y: scrollY }, '')
   history.pushState(next, '')
 }
+
+/** Saves how this screen is set up, to call just before leaving it. Coming back finds it in kept. */
+export const keep = (setup: unknown) => history.replaceState({ ...now(), kept: setup }, '')
+export const kept = <T>() => now().kept as T | undefined
 
 /** Goes back to an earlier scroll position once the screen there has been drawn. */
 export const restoreScroll = (e: PopStateEvent) =>

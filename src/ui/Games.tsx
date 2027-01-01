@@ -2,35 +2,54 @@ import { useState } from 'react'
 import { numbered } from '../core/position'
 import type { Game } from '../core/types'
 import { useStore } from '../services/store'
-import { IconButton } from './Icon'
+import { keep, kept } from './back'
+import { Icon, IconButton } from './Icon'
 import { ImportForm } from './ImportForm'
 import { Unchecked } from './NothingYet'
-import { plural } from './parts'
+import { Choice, plural } from './parts'
 
-/** A time for today, a date for anything older. */
-const stamp = (time: number) => {
+/** Today, yesterday, or a date, with the year once it could be mistaken for a recent one. */
+const day = (time: number) => {
   const d = new Date(time)
-  return d.toDateString() === new Date().toDateString()
-    ? d.toLocaleTimeString([], { timeStyle: 'short' })
-    : d.toLocaleDateString([], { month: 'short', day: 'numeric' })
+  const now = new Date()
+  const yesterday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1)
+  if (d.toDateString() === now.toDateString()) return 'Today'
+  if (d.toDateString() === yesterday.toDateString()) return 'Yesterday'
+  return d.toLocaleDateString([], { month: 'short', day: 'numeric', year: now.getTime() - time < 300 * 86_400_000 ? undefined : 'numeric' })
 }
+
+/** A time for today, a day for anything older. */
+const stamp = (time: number) =>
+  day(time) === 'Today' ? new Date(time).toLocaleTimeString([], { timeStyle: 'short' }) : day(time)
+
+interface Setup {
+  show: 'all' | 'mistakes'
+  find: string
+  shown: number
+}
+const SETUP: Setup = { show: 'all', find: '', shown: 50 }
 
 export function Games({ see }: { see: (game: Game) => void }) {
   const s = useStore()
   const [editing, setEditing] = useState(false)
-  const [shown, setShown] = useState(50)
-  const games = s.activeGames
+  const [setup, setSetup] = useState(() => kept<Setup>() ?? SETUP)
+  const { show, find, shown } = setup
+  const all = s.activeGames
+  const wanted = find.trim().toLowerCase()
+  const games = all.filter(
+    (g) => (show === 'all' || g.analysis?.mistake) && `${g.opening}\n${g.opponent}`.toLowerCase().includes(wanted),
+  )
 
   return (
     <>
       {s.lastSync > 0 && !editing ? (
         <section className="panel account">
           <div>
-            <strong>{s.settings.username}</strong>
+            <strong className="cut">{s.settings.username}</strong>
             <p className="muted small">Updated {stamp(s.lastSync)}</p>
           </div>
           <IconButton icon="options" label="Import options" onClick={() => setEditing(true)} />
-          <IconButton icon="reset" label="Check for new games" disabled={s.working} onClick={() => void s.sync()} />
+          <button disabled={s.working} onClick={() => void s.sync()}>Get new games</button>
         </section>
       ) : (
         <ImportForm onStart={() => setEditing(false)} />
@@ -38,10 +57,19 @@ export function Games({ see }: { see: (game: Game) => void }) {
 
       <Unchecked />
 
-      {games.length > 0 && (
+      {all.length > 0 && (
         <>
-          <h2>{plural(games.length, 'game')}</h2>
-          <ul className="plain panel games">
+          <div className="bar-row">
+            <Choice label="Show" value={show} set={(v) => setSetup({ ...SETUP, find, show: v })}
+              options={[['all', 'All'], ['mistakes', 'With a mistake']]} />
+            <input type="search" aria-label="Find a game" placeholder="Opening or player" value={find} enterKeyHint="search"
+              autoComplete="off" autoCapitalize="none" autoCorrect="off" spellCheck={false}
+              onChange={(e) => setSetup({ ...SETUP, show, find: e.target.value })}
+              onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur() }} />
+          </div>
+          <h2>{games.length === all.length ? plural(all.length, 'game') : `${games.length} of ${plural(all.length, 'game')}`}</h2>
+          {!games.length && <p className="muted">No games match.</p>}
+          {games.length > 0 && <ul className="plain panel games">
             {games.slice(0, shown).map((g) => {
               const m = g.analysis?.mistake
               return (
@@ -52,21 +80,21 @@ export function Games({ see }: { see: (game: Game) => void }) {
                   <span className="about">
                     <FullName name={g.opening} />
                     <span className="muted small opening">
-                      {g.endTime > 0 && `${new Date(g.endTime).toLocaleDateString([], { month: 'short', day: 'numeric' })} · `}
+                      {g.endTime > 0 && `${day(g.endTime)} · `}
                       {g.color === 'w' ? 'White' : 'Black'} vs {g.url ? <a href={g.url} target="_blank" rel="noreferrer">{g.opponent}</a> : g.opponent}
                     </span>
                   </span>
                   {!g.analysis ? !s.working && <span className="muted small">Not checked</span> : m ? (
-                    <button className="quiet slip" aria-label={`First mistake: ${numbered([m.san], m.ply)}`}
-                      onClick={() => see(g)}>
-                      {numbered([m.san], m.ply)}
+                    <button className="slip" aria-label={`First mistake: ${numbered([m.san], m.ply)}`}
+                      onClick={() => { keep(setup); see(g) }}>
+                      {numbered([m.san], m.ply)}<Icon name="forward" />
                     </button>
                   ) : <span className="tag known">Clean</span>}
                 </li>
               )
             })}
-          </ul>
-          {games.length > shown && <button onClick={() => setShown(shown + 100)}>Show more</button>}
+          </ul>}
+          {games.length > shown && <button onClick={() => setSetup({ ...setup, shown: shown + 100 })}>Show more</button>}
         </>
       )}
     </>

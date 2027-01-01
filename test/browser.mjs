@@ -135,21 +135,44 @@ try {
   check(inset >= 12, `nothing in the list of games touches its edge (${inset}px)`)
   const cut = (list) => page.locator(`${list} .opening`).evaluateAll((all) => all.filter((e) => e.scrollWidth > e.clientWidth + 1).map((e) => e.textContent))
   check((await page.locator('.games .opening').count()) > 12 && (await cut('.games')).length === 0, 'opening names in Games are shown in full')
-  // What a finger lands on across a game's details, and on the button beside them
-  const hits = await page.locator('.games li').first().evaluate((li) => {
-    const r = li.querySelector('.about').getBoundingClientRect()
+  // What a finger lands on across a game with a mistake
+  const slipped = page.locator('.games li', { has: page.locator('.slip') })
+  const hits = await slipped.first().evaluate((li) => {
+    const r = li.getBoundingClientRect(), a = li.querySelector('a').getBoundingClientRect()
     const at = (x, y) => document.elementFromPoint(x, y)?.closest('a, button')?.tagName
-    const slip = li.querySelector('button')?.getBoundingClientRect()
-    return { links: [[r.left + 4, r.top + 4], [r.right - 4, r.top + 4], [r.left + 4, r.bottom - 4]].map(([x, y]) => at(x, y)), slip: slip && at(slip.left + 3, slip.top + 3) }
+    return { row: [[r.left + 4, r.top + 4], [r.right - 4, r.top + 4], [r.right - 4, r.bottom - 4], [r.left + 60, r.top + 10]].map(([x, y]) => at(x, y)), link: at(a.left + 2, a.top + 2) }
   })
-  check(hits.links.every((t) => t === 'A') && hits.slip !== 'A', 'tapping a game anywhere on its details opens it, and its mistake still has its own button')
-  await page.getByRole('button', { name: 'First mistake: 2... f6' }).first().click()
+  check(hits.row.every((t) => t === 'BUTTON') && hits.link === 'A', 'tapping anywhere on a game opens its mistake, and its player still links to Chess.com')
+
+  // Narrowing the list down
+  const rowsShown = () => page.locator('.games li').count()
+  const withMistake = await slipped.count()
+  await page.getByRole('button', { name: 'With a mistake' }).click()
+  await page.getByRole('heading', { name: `${withMistake} of 12 games` }).waitFor()
+  check((await rowsShown()) === withMistake, 'Games can show only those with a mistake')
+  const finder = page.getByLabel('Find a game')
+  await finder.fill('no such opening')
+  check(await page.getByText('No games match.').isVisible(), 'a search with no result says so')
+  await finder.fill('iTALian')
+  const found = await rowsShown()
+  check(found > 0 && (await page.locator('.games li').allInnerTexts()).every((t) => /italian/i.test(t)), 'finds games by opening')
+
+  // Pressed well away from the button itself, for as long as a finger would
+  const f6Row = page.locator('.games li', { has: page.getByRole('button', { name: 'First mistake: 2... f6' }) }).first()
+  await finder.fill('')
+  await f6Row.evaluate((li) => li.scrollIntoView({ block: 'center' }))
+  const f6Box = await f6Row.boundingBox()
+  await page.mouse.move(f6Box.x + 70, f6Box.y + 14)
+  await page.mouse.down()
+  await page.waitForTimeout(150)
+  await page.mouse.up()
   await page.getByText('win chance').first().waitFor()
   await page.locator('.reason').waitFor()
   check(await page.getByRole('button', { name: '✗ f6', pressed: true }).isVisible(), 'a mistake in the list of games opens its explanation')
   if (phone) {
-    await page.getByRole('button', { name: 'Games', exact: true }).first().click()
-    await page.getByRole('heading', { name: '12 games' }).waitFor()
+    await page.locator('.crumb').click()
+    await page.getByRole('heading', { name: `${withMistake} of 12 games` }).waitFor()
+    check(true, 'coming back from a mistake keeps the list as it was')
   }
 
   check(asked.masters > 0 && asked.lichess === 0, 'without a token, looks up master games only')
@@ -431,7 +454,7 @@ try {
   const later = async (moves) => {
     games.push({ ...api(moves, 'b'), end_time: Math.floor(Date.now() / 1000) + 60 * n })
     await tab('Games')
-    await page.getByRole('button', { name: 'Check for new games' }).click()
+    await page.getByRole('button', { name: 'Get new games' }).click()
     await page.getByRole('heading', { name: `${games.length - 1} games` }).waitFor()
     await page.getByRole('status').waitFor({ state: 'detached' })
     await tab('Mistakes')
