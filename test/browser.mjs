@@ -365,6 +365,7 @@ try {
 
   // With public games as well
   await tab('Settings')
+  await page.getByText('Set up', { exact: true }).click()
   await page.getByLabel('Lichess token').fill('secret')
   await page.getByRole('button', { name: 'Save token' }).click()
   await shot('settings')
@@ -616,6 +617,32 @@ try {
   }
   check(true, 'and so do the screens that are waiting for it')
   if (shots) await unread.screenshot({ path: `${shots}/${device}-unchecked.png` })
+  // Settings
+  await unread.getByRole('navigation').getByRole('button', { name: 'Home' }).click()
+  await unread.getByRole('button', { name: 'Settings' }).click()
+  const offer = await unread.locator('.notice', { hasText: 'not checked yet' }).boundingBox()
+  const floor = phone ? (await unread.locator('.top').boundingBox()).y : unread.viewportSize().height
+  check(offer.y > 0 && offer.y + offer.height <= floor, 'after a change in Settings, Check now is always in view')
+  const centered = await unread.getByText('Restore backup', { exact: true }).evaluate((e) => {
+    const text = document.createRange()
+    text.selectNodeContents(e.firstChild)
+    const [a, b] = [text.getBoundingClientRect(), e.getBoundingClientRect()]
+    return Math.abs(a.x + a.width / 2 - b.x - b.width / 2)
+  })
+  check(centered < 2, 'button text is centered')
+  check(!/Invalid|\(/.test(await unread.getByText(/^Updated /).innerText()), `shows when the app was updated: ${await unread.getByText(/^Updated /).innerText()}`)
+  if (shots) await unread.screenshot({ path: `${shots}/${device}-settings-top.png` })
+  const fetched = unread.waitForRequest(/api\.chess\.com.*archives/)
+  await unread.getByLabel('Import', { exact: true }).selectOption('Last 12 months')
+  await fetched
+  check(true, 'looking further back fetches those games at once')
+  await unread.getByText('not checked yet').waitFor()
+  check(!(await unread.getByRole('button', { name: 'Delete everything' }).isVisible()), 'deleting everything takes two steps')
+  await unread.getByText('Delete all data').click()
+  await unread.getByRole('button', { name: 'Delete everything' }).click()
+  await unread.getByRole('navigation').getByRole('button', { name: 'Home' }).click()
+  await unread.getByLabel('Chess.com username').waitFor()
+  check(true, 'and then starts afresh')
   await unread.context().close()
 
   const silent = await quiet()

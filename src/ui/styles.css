@@ -98,6 +98,11 @@ select { max-width: 100%; }
 
 fieldset { border: 0; padding: 0; margin: 0; display: grid; gap: 8px; justify-items: start; }
 legend { padding: 0; margin-bottom: 8px; font-weight: 600; }
+.settings:has(> .update) { padding-bottom: 72px; }
+.pick { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.kinds { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.ends { display: flex; justify-content: space-between; }
+input[type=range] { accent-color: var(--accent); }
 .settings-panel { display: grid; gap: 22px; }
 .switch { display: flex; gap: 10px; align-items: start; cursor: pointer; padding: 3px 0; }
 .switch small { display: block; }
@@ -294,6 +299,8 @@ summary { cursor: pointer; color: var(--accent); padding: 6px 0; }
   .empty { padding: 24px 16px 20px; }
   .drill .row button, .import button { flex: 1; }
   .import .field { flex: 1 1 100%; }
+  .row.two > * { flex: 1; padding-inline: 8px; justify-content: center; }
+  .kinds .switch { margin: 0; }
   .plot, .chart .axis { touch-action: manipulation; }
   .bar-row .choice { flex: 1; }
   .bar-row .choice button { flex: 1 1 auto; padding: 8px 6px; font-size: .925rem; white-space: nowrap; }

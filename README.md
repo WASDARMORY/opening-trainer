@@ -88,7 +88,7 @@ to move to another device; the token is left out of the file.
 ## Updates
 
 The app looks for a new version whenever you open it or come back to it. On the main menu it
-switches by itself; elsewhere an **Update** button appears. **Settings** shows the version in use.
+switches by itself; elsewhere an **Update** button appears. **Settings** shows when it was last updated.
 
 ## Development
 

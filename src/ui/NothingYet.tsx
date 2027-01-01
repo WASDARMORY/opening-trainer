@@ -25,11 +25,11 @@ export function NothingYet({ importGames }: { importGames: () => void }) {
 }
 
 /** Games left over when checking was paused or cut short. */
-export function Unchecked() {
+export function Unchecked({ floating }: { floating?: boolean }) {
   const s = useStore()
   if (!s.pending || s.working) return null
   return (
-    <p className="notice">
+    <p className={`notice ${floating ? 'update' : ''}`}>
       <span>{plural(s.pending, 'game')} not checked yet</span>
       <button onClick={() => void s.analyze()}>Check now</button>
     </p>
