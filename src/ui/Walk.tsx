@@ -3,6 +3,7 @@ import type { Explanation } from '../core/explain'
 import type { Model } from '../core/model'
 import { numbered, play } from '../core/position'
 import type { Color, Entry } from '../core/types'
+import { useStore } from '../services/store'
 import { Icon, IconButton } from './Icon'
 import { plural } from './parts'
 
