@@ -63,7 +63,7 @@ export function Builder({ plan: { color, opening, lead, sans: saved, atEnd, whol
 
   const wantPublic = !yours && !over && publicGames
   useEffect(() => {
-    if (wantPublic) void store.getPublic(key, false, { soon: true }).then(() => redraw((n) => n + 1)).catch(() => {})
+    if (wantPublic) void store.getPublic(key, 'near', { soon: true }).then(() => redraw((n) => n + 1)).catch(() => {})
   }, [key, wantPublic])
 
   // Your latest move is rated, so you know before you set it. It stays your choice.

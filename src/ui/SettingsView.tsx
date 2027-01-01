@@ -137,7 +137,7 @@ export function SettingsView() {
 
       <section className="panel">
         <h2>Public games</h2>
-        <p>{c.lichessToken ? 'On.' : 'Optional.'} Drills can include the moves Lichess players near your rating make. When you build a line, you also see how often they and masters play each move, and win with it.</p>
+        <p>{c.lichessToken ? 'On.' : 'Optional.'} Drills can include the moves Lichess players near your rating make. When you build a line, you also see how often strong amateurs play each move, and win with it.</p>
         <More label={c.lichessToken ? 'Change token' : 'Set up'}>
           <p>
             <a href="https://lichess.org/account/oauth/token/create?description=Opening+Trainer" target="_blank" rel="noreferrer">Create a free token on Lichess</a>, leave every permission unticked, and paste it here.

@@ -485,7 +485,7 @@ async function people() {
   const shot = (what) => folder && page.screenshot({ path: `${folder}/lines-people-${what}.png`, fullPage: true })
   const nav = (n) => page.getByRole('navigation').getByRole('button', { name: n, exact: true }).tap()
   const headers = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' }
-  const asked = { bare: 0, near: 0, masters: 0 }
+  const asked = { bare: 0, near: 0, strong: 0, masters: 0 }
   let down = false
   try {
     await page.route('https://api.chess.com/**', (r) => r.abort())
@@ -495,7 +495,7 @@ async function people() {
       if (down) return r.fulfill({ status: 500, headers })
       const url = new URL(r.request().url())
       const masters = url.pathname === '/masters'
-      asked[masters ? 'masters' : 'near']++
+      asked[masters ? 'masters' : url.searchParams.get('ratings') === '2000,2200' ? 'strong' : 'near']++
       // After 1. e4 e5 2. Nc3 Nc6
       const there = url.searchParams.get('fen').startsWith('r1bqkbnr/pppp1ppp/2n5/4p3/4P3/2N5/')
       const list = masters ? [['f4', 300, 250, 250], ['Bc4', 200, 250, 150], ['g3', 150, 200, 100]]
@@ -529,11 +529,11 @@ async function people() {
     down = false
     await page.getByRole('button', { name: 'Try again' }).tap()
     await page.getByRole('columnheader', { name: 'Masters' }).waitFor()
-    check(await page.getByRole('columnheader', { name: 'Your level' }).isVisible(), 'after an error, trying again shows both groups')
+    check(await page.getByRole('columnheader', { name: 'Strong' }).isVisible(), 'after an error, trying again shows both groups')
     await row('Bc4').getByText('Good pick').waitFor({ timeout: 20_000 })
     await row('f4').getByText(/Risky but works|Good pick/).waitFor({ timeout: 20_000 })
     const text = (await row('f4').innerText()).replace(/\s+/g, ' ')
-    check(/Your level: 30% play it, 6500 games. Won 55%/.test(text) && /Masters: 43% play it, 800 games. Won 38%, drew 31%, lost 31%/.test(text), 'shows how often each group plays a move and wins: ' + text)
+    check(/Strong players: 30% play it, 6500 games. Won 55%/.test(text) && /Masters: 43% play it, 800 games. Won 38%, drew 31%, lost 31%/.test(text), 'shows how often each group plays a move and wins: ' + text)
     await page.waitForFunction(() => [...document.querySelectorAll('.cost')].every((c) => !c.innerText.includes('…')), null, { timeout: 30_000 })
     check((await row('d4').getByText('Good pick').count()) === 0 && (await row('a3').count()) === 0, 'a move that does worse is no good pick, and flukes are left out')
     check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'it fits a phone')
@@ -560,11 +560,12 @@ async function people() {
     await row('f4').getByRole('button').tap()
     await page.locator('[data-square="f4"] [data-piece="wP"]').waitFor()
     check(true, 'tapping a move plays it')
-    const before = asked.near + asked.masters
+    check(asked.strong > 0 && asked.near > 0, 'your moves are compared with strong players, and the chance of a reply still with players like yours')
+    const before = asked.strong + asked.masters
     await page.getByRole('button', { name: 'Back', exact: true }).tap()
     await row('f4').waitFor()
     await page.waitForTimeout(700)
-    check(asked.near + asked.masters === before || asked.near + asked.masters === before + 1, 'and going back uses what was already looked up')
+    check(asked.strong + asked.masters === before, 'and going back uses what was already looked up')
     check(!problems.length, 'no errors ' + problems.join(' | '))
   } catch (e) {
     await shot('failed')

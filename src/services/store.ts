@@ -18,7 +18,7 @@ import {
 import { fetchGames } from './chesscom'
 import { db } from './db'
 import { EnginePool, workerTransport } from './engine'
-import { bandOf, bucketsFor, ExplorerError, fetchPublic } from './explorer'
+import { bucketsFor, ExplorerError, fetchPublic, STRONG, type Who } from './explorer'
 
 export interface Progress {
   label: string
@@ -426,7 +426,7 @@ class Store {
     const mine = new Map(
       [...(this.model(color).nodes.get(key)?.moves.values() ?? [])].map((m) => [m.uci, m.games]),
     )
-    const strong = (await this.getPublic(key, true)) ?? []
+    const strong = (await this.getPublic(key, 'masters')) ?? []
     const choice = await chooseMove(this.search, key, mine, strong, this.settings, avoid)
     const id = entryId(color, key)
     if (!choice || this.entries.has(id)) return
@@ -474,7 +474,7 @@ class Store {
     const key = path.at(-1)!
     const { drill, threshold } = this.settings
     if (drill.publicGames)
-      await Promise.race([this.getPublic(key, false, { soon: true }).catch(() => {}), new Promise((r) => setTimeout(r, LOOKUP_WAIT))])
+      await Promise.race([this.getPublic(key, 'near', { soon: true }).catch(() => {}), new Promise((r) => setTimeout(r, LOOKUP_WAIT))])
     const model = this.model(color)
     const items = this.items().filter((i) => i.entry.color === color)
     const all = lineOdds(replyOdds(model, key, this.publicLookup, drill), items, model, drill, threshold)
@@ -731,19 +731,15 @@ class Store {
     })
   }
 
-  /** The Lichess ratings that count as near yours. */
-  get publicBand(): string {
-    return bandOf(this.ratings)
-  }
-
-  private publicId(key: string, masters: boolean) {
-    const kind = masters ? 'masters' : `${this.ratings}/${this.settings.timeClasses}`
+  private publicId(key: string, who: Who) {
+    const kind = who === 'masters' ? who : who === 'strong' ? `${STRONG.ratings}/${STRONG.speeds}` : `${this.ratings}/${this.settings.timeClasses}`
     return `${kind}|${key}`
   }
 
-  publicLookup: PublicLookup = (key) => this.publicCache.get(this.publicId(key, false))
+  publicLookup: PublicLookup = (key) => this.publicCache.get(this.publicId(key, 'near'))
 
-  mastersLookup: PublicLookup = (key) => this.publicCache.get(this.publicId(key, true))
+  strongLookup: PublicLookup = (key) => this.publicCache.get(this.publicId(key, 'strong'))
+  mastersLookup: PublicLookup = (key) => this.publicCache.get(this.publicId(key, 'masters'))
 
   /** Lets you ask again after a failure, unless Lichess said to wait. */
   retryPublic() {
@@ -758,12 +754,12 @@ class Store {
    * Public move counts, from the cache or Lichess. Undefined when unavailable. Ask for results
    * to replace counts kept without them, and soon to go ahead of what is waiting.
    */
-  async getPublic(key: string, masters = false, { results = false, soon = false } = {}): Promise<PublicMove[] | undefined> {
-    const id = this.publicId(key, masters)
+  async getPublic(key: string, who: Who = 'near', { results = false, soon = false } = {}): Promise<PublicMove[] | undefined> {
+    const id = this.publicId(key, who)
     const complete = (moves?: PublicMove[]) => !!moves && (!results || moves.every((m) => m.white !== undefined))
     const hit = this.publicCache.get(id)
     if (complete(hit)) return hit
-    const open = () => this.publicReady || (masters && !this.mastersLocked)
+    const open = () => this.publicReady || (who === 'masters' && !this.mastersLocked)
     if (!open() || Date.now() < this.publicPausedUntil) return hit
     return this.queuePublic(async () => {
       const again = this.publicCache.get(id)
@@ -771,7 +767,7 @@ class Store {
       try {
         const moves = await fetchPublic(
           key, this.settings.lichessToken.trim(),
-          masters ? { masters: true } : { ratings: this.ratings, speeds: this.settings.timeClasses },
+          who === 'masters' ? { masters: true } : who === 'strong' ? STRONG : { ratings: this.ratings, speeds: this.settings.timeClasses },
         )
         this.publicCache.set(id, moves)
         this.publicNotice = ''
