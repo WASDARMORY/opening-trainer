@@ -144,6 +144,8 @@ async function run(name, setup) {
       }
       await page.getByText('Line finished').waitFor()
     }
+    await has(a[3])
+    check(/You set a move here\s+Nf6 is from your line/.test(await page.locator('.origin.line').innerText()), 'says when the drill follows your line')
     await one(a, true)
     check(await page.getByText('3 right').isVisible(), 'a move you needed a hint for is not counted as right')
     await shot('practiced')
@@ -217,6 +219,34 @@ async function run(name, setup) {
     // The rest of the app follows the lines too
     await button('Black').click()
     await page.getByText('Your move', { exact: true }).waitFor({ timeout: 20_000 })
+
+    // Off your lines, Stockfish replies. The drill says so, and a line can be saved from there
+    await page.getByRole('navigation').getByRole('button', { name: 'Drill' }).click()
+    await button('Play the line').click()
+    await button('White').click()
+    await button('Start').click()
+    const sign = page.locator('.origin')
+    await sign.getByText('No move set here').waitFor()
+    await play(a[0])
+    await sign.getByText(/^Stockfish played /).waitFor({ timeout: 20_000 })
+    await shot('off')
+    await button('Save from here').click()
+    await page.locator('.live-lines li').first().waitFor()
+    check((await page.locator('[data-square="e4"] [data-piece="wP"]').count()) === 1 && (await sign.count()) === 0, 'the builder opens at the same position')
+    for (let i = 0; i < 9; i++) {
+      await page.locator('.live-lines .link').first().click()
+      await page.waitForFunction((n) => document.querySelectorAll('.line-moves button').length === n, i + 1)
+      if (i < 8) await page.locator('.live-lines .link').first().waitFor()
+    }
+    const first = (await page.locator('.line-moves button').first().innerText()).replace(/^2\. /, '')
+    await button('Save line').click()
+    await page.getByText('Line saved').waitFor()
+    await button('Done').click()
+    await sign.getByText('You set a move here').waitFor()
+    await shot('on')
+    check((await entries()).filter((e) => e.startsWith('w ')).length === 5 && (await entries()).includes(`w ${first} manual`), 'and the drill carries on, now with your move set')
+    await button('Drills').click()
+    await button('Start').waitFor()
     check(!problems.length, 'no errors ' + problems.join(' | '))
     await context.close()
   } catch (e) {

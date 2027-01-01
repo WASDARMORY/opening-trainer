@@ -55,7 +55,7 @@ export function groupLines(lines: BuiltLine[]): LineGroup[] {
   const groups = new Map<string, LineGroup>()
   for (const l of lines) {
     const lead = l.sans.slice(0, l.start)
-    const id = `${l.color}|${lead.join(' ')}`
+    const id = `${l.color}|${lead.join(' ')}|${l.opening}`
     const group = groups.get(id)
     if (group) group.lines.push(l)
     else groups.set(id, { color: l.color, opening: l.opening, lead, lines: [l] })

@@ -7,6 +7,7 @@ import type { Game } from '../core/types'
 import { useStore } from '../services/store'
 import type { Spot } from './App'
 import { Board, type Arrow } from './Board'
+import { answerSign, Origin, planFrom, useHost, type Sign } from './DrillHost'
 import { focus, More, OpeningName, pct, plural, points, SOURCE, StatusTag } from './parts'
 import { LineMoves, MoreWhy, ownLine, useWalk, useWhy, WalkBar, Why } from './Walk'
 
@@ -32,6 +33,7 @@ interface Props {
 /** One position to solve. Give it a new key to start it afresh. */
 export function PositionCard({ item, game, top, steps, onDone, onNext, nextLabel = 'Next', playOn, away }: Props) {
   const s = useStore()
+  const host = useHost()
   const [phase, setPhase] = useState<Phase>('ask')
   const [missed, setMissed] = useState(false)
   /** You asked for the answer, so the move shown is one from your games. */
@@ -100,9 +102,17 @@ export function PositionCard({ item, game, top, steps, onDone, onNext, nextLabel
   const arrows: Arrow[] =
     phase === 'wrong' && wrong && home ? [{ uci: wrong.uci, tone: 'bad' }, { uci: entry.uci, tone: 'good' }] : []
 
-  if (away) return null
+  // Until you have answered, this says only whether the answer is yours, not what it is.
+  const sign: Sign = phase === 'wrong' || phase === 'done' ? answerSign(color, key, entry.uci, entry.san, entry.source)
+    : s.chosen(color, key).includes(entry.uci) ? { from: 'line', title: 'You set a move here' }
+    : { from: entry.source === 'engine' ? 'engine' : 'games', title: 'No move set here',
+        detail: entry.source === 'engine' ? 'Stockfish picked the answer' : entry.source === 'popular' ? 'Masters picked the answer' : 'Answer is from your games' }
+  const plan = phase === 'done' && !s.chosen(color, key).length ? planFrom(color, walk.keys.slice(0, ply + 1), walk.ucis.slice(0, ply), lead, ply) : null
+
+  if (away || host.saving) return null
   return (
     <div className="split">
+      <Origin sign={sign} />
       <div className="stage">
         {steps && <progress className="steps" value={steps.done} max={steps.total} aria-label={steps.label} />}
         <Board position={walk.keys[walk.at]} color={color} last={walk.ucis[walk.at - 1]} arrows={arrows}
@@ -130,11 +140,12 @@ export function PositionCard({ item, game, top, steps, onDone, onNext, nextLabel
         )}
         {phase === 'done' && (
           <>
-            <div className="row">
+            <div className="row snug">
               <button className="primary" ref={focus} onClick={onNext}>{nextLabel}</button>
               {Math.floor(ply / 2) + 1 < lineMoves && (
                 <button onClick={() => playOn({ color, sans: [...lead, entry.san] })}>Play on</button>
               )}
+              {plan && <button onClick={() => host.save(plan)}>Save from here</button>}
             </div>
             <p className={`verdict told ${missed ? '' : 'good'}`}><strong>{missed ? "You'll see this again soon" : 'Correct'}</strong> <span>{does || entry.san}</span></p>
             {/* Your next moves stay hidden unless you ask what comes next. */}

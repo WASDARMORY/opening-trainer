@@ -191,6 +191,15 @@ th:last-child, td:last-child { padding-right: 0; }
 .lit { border-color: var(--accent); color: var(--accent); }
 .bar-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .bar-row > * { min-width: 0; }
+/* Whose move the drill is showing. Solid colors when it isn't yours. */
+.origin-slot { flex: 1; min-width: 0; }
+.origin-slot:empty:not(.bar-row *) { display: none; }
+.origin { display: grid; align-content: center; width: fit-content; max-width: 100%; min-height: 42px; padding: 3px 12px; border-radius: 8px; line-height: 1.25; font-size: .9rem; }
+.origin > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.origin span { font-size: .8rem; }
+.origin.line { background: var(--good-bg); color: var(--good); }
+.origin.games { background: var(--accent); color: var(--accent-ink); }
+.origin.engine { background: #f2c53d; color: #17202b; }
 .crumb { display: inline-flex; align-items: center; gap: 4px; padding-left: 8px; }
 .reason { font-size: 1.05rem; }
 .todo strong { color: var(--good); font-size: 1.1rem; }
@@ -350,6 +359,9 @@ summary { cursor: pointer; color: var(--accent); padding: 6px 0; }
   .variation i { display: none; }
   .empty { padding: 24px 16px 20px; }
   .drill .row button, .import button { flex: 1; }
+  .drill .row.snug { gap: 8px; }
+  .drill .row.snug button { flex: 1 1 auto; padding-inline: 8px; white-space: nowrap; }
+  .origin { width: 100%; padding-inline: 10px; }
   .import .field { flex: 1 1 100%; }
   .row.two > * { flex: 1; padding-inline: 8px; justify-content: center; text-align: center; }
   .more .field { flex: 1 1 100%; }
