@@ -90,7 +90,7 @@ function ReviewDrill({ playOn, away }: { playOn: (spot: Spot) => void; away: boo
 
   if (!current)
     return (
-      <Empty title={scoped.length ? 'Done for today' : 'No positions match'}>
+      <Empty title={scoped.length ? 'Done for today' : 'No positions match'} done={scoped.length > 0}>
         {scoped.length ? (
           <>
             <p>{scoped.some((i) => !i.entry.history.length) ? 'New positions tomorrow.' : `Next one ${when(Math.min(...scoped.map((i) => i.entry.card.due)))}.`}</p>

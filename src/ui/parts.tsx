@@ -2,6 +2,7 @@ import { useSyncExternalStore, type ReactNode } from 'react'
 import type { Odds } from '../core/model'
 import type { Status } from '../core/srs'
 import type { MoveSource } from '../core/types'
+import { Scene } from './Hero'
 
 const narrow = matchMedia('(max-width: 820px)')
 const watch = (f: () => void) => {
@@ -102,6 +103,6 @@ export const More = ({ label = 'Details', children }: { label?: string; children
   <details className="more"><summary>{label}</summary><div>{children}</div></details>
 )
 
-export const Empty = ({ title, children }: { title: string; children: ReactNode }) => (
-  <section className="empty"><h2>{title}</h2>{children}</section>
+export const Empty = ({ title, done, children }: { title: string; done?: boolean; children: ReactNode }) => (
+  <section className="empty panel"><Scene done={done} /><h2>{title}</h2>{children}</section>
 )

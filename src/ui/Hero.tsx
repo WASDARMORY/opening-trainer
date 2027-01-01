@@ -27,3 +27,15 @@ export const Hero = ({ children }: { children: ReactNode }) => (
     {children}
   </header>
 )
+
+/** A small picture for screens with nothing to do on them. A tick marks the ones you have finished. */
+export const Scene = ({ done }: { done?: boolean }) => (
+  <svg className="scene" viewBox="0 0 176 116" aria-hidden="true">
+    <rect width="168" height="108" y="2" rx="16" className="scene-back" />
+    <path className="hero-floor" d="M0 78L28 62H62L48 78zM92 78L84 62H112L132 78zM48 78H92L96 110H30zM132 78L168 104V78zM62 62L72 50H94L84 62zM112 62L122 50H146L168 62z" />
+    <g className="hero-far" transform="translate(50 86) scale(.34)"><path d={BISHOP} /><path d={BASE} /></g>
+    <g className="hero-near" transform="translate(122 88) scale(.38)"><path d={KNIGHT} /><path d={BASE} /></g>
+    <g className="hero-front" transform="translate(86 98) scale(.5)"><path d={PAWN} /><path d={BASE} /></g>
+    {done && <g className="scene-tick"><circle cx="156" cy="96" r="17" /><path d="M148.5 96.5l5.5 5.5 10-11" /></g>}
+  </svg>
+)

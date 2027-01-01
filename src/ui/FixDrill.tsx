@@ -68,7 +68,7 @@ export function FixDrill({ playOn, away }: { playOn: (spot: Spot) => void; away:
 
   if (run)
     return (
-      <Empty title={`All ${run.positions.length} fixed`}>
+      <Empty title={`All ${run.positions.length} fixed`} done>
         <p>They'll come back in Review.</p>
         <button className="primary" onClick={() => setRun(null)}>Done</button>
       </Empty>
