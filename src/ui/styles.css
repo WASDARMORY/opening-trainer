@@ -141,7 +141,12 @@ th.num { white-space: nowrap; }
 .notice { background: var(--warn-bg); border-radius: 10px; padding: 10px 14px; }
 .notice.bad { background: var(--bad-bg); color: var(--ink); border-radius: 0; padding-inline: 20px; }
 
-.stage { display: grid; gap: 8px; justify-items: center; min-width: 0; }
+.stage { position: relative; display: grid; gap: 8px; justify-items: center; min-width: 0; }
+/* Sits in the gap above the board, so it takes no room. */
+.stage .steps { position: absolute; top: -6px; height: 4px; appearance: none; -webkit-appearance: none; border: 0; border-radius: 2px; overflow: hidden; background: var(--line); }
+.steps::-webkit-progress-bar { background: var(--line); }
+.steps::-webkit-progress-value { background: var(--good); border-radius: 2px; transition: width .3s; }
+.steps::-moz-progress-bar { background: var(--good); }
 .stage > * { width: 100%; max-width: min(640px, calc(100vh - 210px)); }
 .icon { width: 22px; height: 22px; flex: none; display: block; }
 .icon-button { display: inline-grid; place-items: center; width: 44px; min-height: 44px; padding: 0; flex: none; }

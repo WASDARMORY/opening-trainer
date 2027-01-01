@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { todaysItems, type Item } from '../src/core/model'
+import { doneToday, todaysItems, type Item } from '../src/core/model'
 import type { Review } from '../src/core/types'
 
 const now = new Date(2026, 5, 10, 15).getTime()
@@ -19,4 +19,9 @@ it('counts new positions started today, so finishing some does not bring in more
   expect(ids(items, 3)).toEqual(['missed', 'a'])
   // Yesterday's don't count, nor does a position you met in a real game.
   expect(ids([item('y', now + 1, drill(hours(20))), item('g', now + 1, { at: hours(1), ok: true, from: 'game' }), item('a', hours(1))], 1)).toEqual(['a'])
+})
+
+it('counts a position as done once it was drilled today and is not due again', () => {
+  const items = [item('passed', now + 1, drill(hours(2))), item('missed', hours(1), drill(hours(1))), item('yesterday', now + 1, drill(hours(20))), item('new', hours(1))]
+  expect(doneToday(items, now)).toBe(1)
 })

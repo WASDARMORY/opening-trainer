@@ -60,7 +60,8 @@ export function FixDrill({ playOn, away }: { playOn: (spot: Spot) => void; away:
     }
     return (
       <PositionCard key={run.round} item={item} game={spot.games[0]} playOn={playOn} away={away}
-        top={`${run.fixed} of ${total} fixed · vs ${spot.games[0].opponent}`}
+        top={`vs ${spot.games[0].opponent}`}
+        steps={{ done: run.fixed, total, label: `${run.fixed} of ${total} fixed` }}
         onDone={setFirst} onNext={advance}
         nextLabel={run.queue.length === 1 && first ? 'Finish' : 'Next'} />
     )

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { inScope, pickWeighted, reviewWeights, todaysItems, type Item } from '../core/model'
+import { doneToday, inScope, pickWeighted, reviewWeights, todaysItems, type Item } from '../core/model'
 import { store, useStore } from '../services/store'
 import type { Spot } from './App'
 import { DrillPanel } from './DrillPanel'
@@ -69,6 +69,7 @@ function ReviewDrill({ playOn, away }: { playOn: (spot: Spot) => void; away: boo
   const pool = d.dueOnly && !ahead ? due : scoped
   const [current, setCurrent] = useState<{ item: Item; round: number } | null>(null)
   const [busy, setBusy] = useState(false)
+  const done = doneToday(scoped, Date.now())
 
   const next = useCallback((from: Item[], skip?: string) => {
     const { drill, threshold } = store.settings
@@ -105,6 +106,7 @@ function ReviewDrill({ playOn, away }: { playOn: (spot: Spot) => void; away: boo
   return (
     <PositionCard key={current.round} item={current.item} playOn={playOn} away={away}
       top={pool === due ? `${due.length} left today` : 'Extra practice'}
+      steps={pool === due ? { done, total: done + due.length, label: `${done} of ${done + due.length} done today` } : undefined}
       onDone={() => setBusy(true)}
       onNext={() => next(pool, id)} />
   )

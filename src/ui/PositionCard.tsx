@@ -18,6 +18,8 @@ interface Props {
   game?: Game
   /** A few words on where you are in the session. */
   top: ReactNode
+  /** Progress through the session, for the bar above the board. */
+  steps?: { done: number; total: number; label: string }
   /** Called once the position is finished, with whether you got it first time. */
   onDone?: (first: boolean) => void
   onNext: () => void
@@ -28,7 +30,7 @@ interface Props {
 }
 
 /** One position to solve. Give it a new key to start it afresh. */
-export function PositionCard({ item, game, top, onDone, onNext, nextLabel = 'Next', playOn, away }: Props) {
+export function PositionCard({ item, game, top, steps, onDone, onNext, nextLabel = 'Next', playOn, away }: Props) {
   const s = useStore()
   const [phase, setPhase] = useState<Phase>('ask')
   const [missed, setMissed] = useState(false)
@@ -99,6 +101,7 @@ export function PositionCard({ item, game, top, onDone, onNext, nextLabel = 'Nex
   return (
     <div className="split">
       <div className="stage">
+        {steps && <progress className="steps" value={steps.done} max={steps.total} aria-label={steps.label} />}
         <Board position={walk.keys[walk.at]} color={color} last={walk.ucis[walk.at - 1]} arrows={arrows}
           evalAt={!s.settings.drill.evalBar ? null : arrows.length ? (play(key, wrong!.uci)?.key ?? key) : walk.keys[walk.at]}
           onMove={(phase === 'ask' || phase === 'wrong') && home ? (u) => void move(u) : undefined} />

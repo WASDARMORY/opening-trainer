@@ -228,6 +228,7 @@ try {
     check(told.y + told.height <= tabs.y, `the result is readable without scrolling (${Math.round(tabs.y - told.y - told.height)}px to spare)`)
   }
   check(does.startsWith(`${right} `), `says what the right move does: ${does}`)
+  check(await page.getByRole('progressbar', { name: 'done today' }).isVisible(), 'a bar shows how far through today you are')
   await shot('drill-right')
 
   // Playing on from a position, past the end of anyone's games
@@ -377,7 +378,7 @@ try {
     answers[text] = san
     await page.getByRole('button', { name: 'Next', exact: true }).click()
   }
-  check(await page.getByText(`0 of ${count} fixed`).isVisible(), 'positions you miss come round again')
+  check(await page.getByRole('progressbar', { name: `0 of ${count} fixed` }).isVisible(), 'positions you miss come round again')
   for (let i = 0; i < count; i++) {
     const text = await lead()
     const chess = new Chess()

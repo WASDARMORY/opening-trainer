@@ -288,6 +288,12 @@ export function pickWeighted(weights: number[], random = Math.random()): number 
   return weights.length - 1
 }
 
+/** How many positions you have drilled today and don't need to see again. */
+export function doneToday(items: Item[], now: number): number {
+  const midnight = new Date(now).setHours(0, 0, 0, 0)
+  return items.filter(({ entry: { card, history } }) => card.due > now && history.some((h) => h.from === 'drill' && h.at >= midnight)).length
+}
+
 /**
  * What to review today: everything that has come round again, plus the most important
  * few you have never drilled. Expects items most important first.
