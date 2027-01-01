@@ -76,7 +76,11 @@ export function PositionCard({ item, game, top, onDone, onNext, nextLabel = 'Nex
     if (known) return fail(uci, known.loss, known.punish)
     setPhase('checking')
     const j = await s.judge(key, uci).catch(() => null)
-    if (!j || j.loss < s.settings.threshold) {
+    if (!j) {
+      setPhase('ask')
+      return setNote("Couldn't check that move. Try another, or see the answer.")
+    }
+    if (j.loss < s.settings.threshold) {
       void s.acceptMove(entry.id, uci)
       return fine()
     }
@@ -99,7 +103,7 @@ export function PositionCard({ item, game, top, onDone, onNext, nextLabel = 'Nex
           evalAt={!s.settings.drill.evalBar ? null : arrows.length ? (play(key, wrong!.uci)?.key ?? key) : walk.keys[walk.at]}
           onMove={(phase === 'ask' || phase === 'wrong') && home ? (u) => void move(u) : undefined} />
         <WalkBar walk={walk} play={phase === 'wrong' ? 'Show why' : phase === 'done' && line.length > 1 ? "What's next" : undefined}>
-          {phase === 'ask' && home && `${color === 'w' ? 'White' : 'Black'} to move`}
+          {phase === 'ask' && home && 'Find a better move'}
           {phase === 'checking' && 'Checking…'}
           {phase === 'wrong' && home && <span className="todo">Play <strong>{entry.san}</strong></span>}
         </WalkBar>

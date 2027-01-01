@@ -3,6 +3,7 @@ import { useStore } from '../services/store'
 import type { Tab } from './App'
 import type { Mode } from './Drill'
 import { useNewGames } from './FixDrill'
+import { Hero } from './Hero'
 import { Icon, IconButton, type IconName } from './Icon'
 import { ImportForm } from './ImportForm'
 import { InstallHint } from './InstallHint'
@@ -32,15 +33,18 @@ export function Home({ go, drill }: { go: (tab: Tab) => void; drill: (mode: Mode
 
   return (
     <div className="home">
-      <div className="bar-row">
-        <h2>Main menu</h2>
+      <Hero>
+        <div>
+          <h2>Opening Trainer</h2>
+          <p>Fix the mistakes in your own openings</p>
+        </div>
         <IconButton icon="Settings" label="Settings" className="phone-only" onClick={() => go('Settings')} />
-      </div>
+      </Hero>
       {s.games.size ? (
         <div className="menu">
           {drills.map((d) => (
             <button key={d.mode} className={`tile-button ${d === first ? 'primary' : ''}`} onClick={() => drill(d.mode)}>
-              <Icon name={d.icon} />
+              <span className="chip"><Icon name={d.icon} /></span>
               <span><strong>{d.name}</strong><span className="small">{d.note}</span></span>
               <Icon name="forward" />
             </button>
@@ -48,7 +52,6 @@ export function Home({ go, drill }: { go: (tab: Tab) => void; drill: (mode: Mode
         </div>
       ) : (
         <>
-          <p>Finds the opening mistakes in your own games, then drills you until they stop.</p>
           <ImportForm />
           <InstallHint />
         </>
@@ -56,7 +59,7 @@ export function Home({ go, drill }: { go: (tab: Tab) => void; drill: (mode: Mode
       {s.games.size > 0 && <div className="menu grid">
         {places.map(([tab, count]) => (
           <button key={tab} className="tile-button" onClick={() => go(tab)}>
-            <Icon name={tab} />
+            <span className="chip"><Icon name={tab} /></span>
             <span><strong>{tab}</strong></span>
             {count && <span className="muted small">{count}</span>}
           </button>

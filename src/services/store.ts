@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react'
-import { analysisSig, chooseMove, findMistake, isGood, judge, shorten, winPct, type Judgement } from '../core/analyze'
+import { analysisSig, chooseMove, findMistake, isGood, judge, NoAnswer, shorten, winPct, type Judgement } from '../core/analyze'
 import { explain, type Explanation } from '../core/explain'
 import {
   buildModel, lineOdds, listItems, pickWeighted, reachChances, replyOdds, yourMoves,
@@ -10,7 +10,7 @@ import { entryId, familyOf, play, toSan, turnOf } from '../core/position'
 import { grade, newCard, reviewFromGame } from '../core/srs'
 import {
   DEFAULT_SETTINGS, upgradeSettings,
-  type Color, type DrillSettings, type Entry, type Game, type PublicMove, type Search, type Settings,
+  type Color, type DrillSettings, type Entry, type Game, type Mistake, type PublicMove, type Search, type Settings,
 } from '../core/types'
 import { fetchGames } from './chesscom'
 import { db } from './db'
@@ -318,12 +318,21 @@ class Store {
       const e = this.entries.get(entryId(game.color, key))
       return !!e && isGood(e, uci)
     }
-    const mistake = await findMistake(this.search, game, s, approved)
+    let mistake: Mistake | null
+    try {
+      mistake = await findMistake(this.search, game, s, approved)
+    } catch (e) {
+      // The game stays unchecked, to be tried again next time.
+      if (e instanceof NoAnswer) return
+      throw e
+    }
     if (mistake) {
       const id = entryId(game.color, mistake.key)
       const existing = this.entries.get(id)
-      if (!existing) await this.record(game.color, mistake.key, mistake.uci)
-      else if (game.endTime > existing.createdAt && !existing.history.some((h) => h.at === game.endTime)) {
+      if (!existing) {
+        await this.record(game.color, mistake.key, mistake.uci)
+        if (!this.entries.has(id)) return
+      } else if (game.endTime > existing.createdAt && !existing.history.some((h) => h.at === game.endTime)) {
         // A new kind of mistake in a position you had already studied.
         await this.putEntry(grade(existing, false, game.endTime, 'game'))
       }

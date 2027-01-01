@@ -102,7 +102,7 @@ try {
 
   // Import and analysis
   await page.goto(server.resolvedUrls.local[0])
-  await page.getByRole('heading', { name: 'Main menu' }).waitFor()
+  await page.getByRole('heading', { name: 'Opening Trainer', level: 2 }).waitFor()
   check((await page.locator('.home .tile-button').count()) === 0, 'a first visit asks for games, with nothing else in the way')
   await page.getByLabel('Chess.com username').fill('tester')
   await page.getByRole('button', { name: 'Import games' }).click()
@@ -133,7 +133,14 @@ try {
 
   // Main menu
   await page.reload()
-  await page.getByRole('heading', { name: 'Main menu' }).waitFor()
+  await page.getByRole('heading', { name: 'Opening Trainer', level: 2 }).waitFor()
+  if (phone) {
+    const size = page.viewportSize()
+    await page.setViewportSize({ width: 320, height: 568 })
+    const spill = await page.evaluate(() => [...document.querySelectorAll('main *')].filter((e) => !e.closest('.hero svg') && (e.getBoundingClientRect().right > 320.5 || (e.tagName === 'STRONG' && e.scrollWidth > e.parentElement.clientWidth + 1))).map((e) => e.outerHTML.slice(0, 80)))
+    check(!spill.length && (await page.evaluate(() => document.documentElement.scrollWidth)) <= 320, `the main menu fits the smallest phones ${spill.join(' ')}`)
+    await page.setViewportSize(size)
+  }
   await page.getByRole('button', { name: /^Review 3 due today/ }).waitFor()
   await shot('home')
   await page.getByRole('button', { name: /^Last games/ }).click()
@@ -147,7 +154,7 @@ try {
   // Review drill
   await page.getByRole('button', { name: /^Review/ }).click()
   await options(() => page.getByLabel('Opening', { exact: true }).selectOption('Italian Game'))
-  await page.getByText('Black to move').waitFor()
+  await page.getByText('Find a better move').waitFor()
   check((await lead()).endsWith('5. exd5'), 'opens the drill at the position before the mistake')
   const bar = page.locator('.eval')
   const white = async () => Number(/(\d+)%/.exec((await bar.getAttribute('aria-label')) ?? '')?.[1])
@@ -479,6 +486,35 @@ try {
       await ios.close()
     }
   }
+  // Stockfish giving no answers: nothing may be called fine
+  const mute = await browser.newContext({ ...setup, serviceWorkers: 'block' })
+  const silent = await mute.newPage()
+  silent.setDefaultTimeout(12_000)
+  await silent.route('https://api.chess.com/**', (r) =>
+    r.fulfill({ headers, json: r.request().url().endsWith('/archives') ? { archives: [`https://api.chess.com/pub/player/tester/games/${month}`] } : { games } }))
+  await silent.route('https://explorer.lichess.ovh/**', (r) => r.abort())
+  await silent.route('**/engine/*.js', (r) =>
+    r.fulfill({ contentType: 'text/javascript', body: "onmessage = (e) => String(e.data).startsWith('go') && postMessage('bestmove (none)')" }))
+  await silent.goto(page.url())
+  await silent.getByRole('button', { name: 'Settings' }).click()
+  await silent.locator('input[accept="application/json"]').setInputFiles(backup)
+  const nav = silent.getByRole('navigation')
+  await nav.getByRole('button', { name: 'Games' }).click()
+  await silent.getByText('1 game not checked yet').waitFor()
+  check((await silent.getByText('Not checked', { exact: true }).count()) === 1, 'a game Stockfish never answered for stays unchecked')
+  await nav.getByRole('button', { name: 'Drill' }).click()
+  await silent.getByRole('button', { name: 'Review', exact: true }).click()
+  await silent.getByRole('button', { name: 'Drill options' }).click()
+  await silent.getByRole('button', { name: 'Both', exact: true }).click()
+  await silent.getByLabel('Opening', { exact: true }).selectOption('Italian Game')
+  await silent.getByRole('button', { name: 'Close' }).click()
+  await silent.getByText('Find a better move').or(silent.getByRole('button', { name: 'Keep going' })).first().waitFor()
+  if (await silent.getByRole('button', { name: 'Keep going' }).isVisible()) await silent.getByRole('button', { name: 'Keep going' }).click()
+  for (const sq of ['h7', 'h6']) await silent.locator(`[data-square="${sq}"]`).click()
+  await silent.getByText("Couldn't check that move").waitFor()
+  check((await silent.getByText('is fine too').count()) === 0, 'a move Stockfish never answered for is not called fine')
+  await mute.close()
+
   const app = await browser.newContext(setup)
   const offline = await app.newPage()
   await offline.goto(server.resolvedUrls.local[0])

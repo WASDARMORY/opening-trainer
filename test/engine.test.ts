@@ -1,5 +1,5 @@
 import { afterAll, describe, expect, it } from 'vitest'
-import { chooseMove, findMistake, whiteScore, winPct } from '../src/core/analyze'
+import { chooseMove, findMistake, NoAnswer, whiteScore, winPct } from '../src/core/analyze'
 import { DEFAULT_SETTINGS, type Search } from '../src/core/types'
 import { parseInfo } from '../src/services/engine'
 import { nodePool } from './engine-node'
@@ -44,6 +44,9 @@ describe('slow drift', () => {
   it('flags the biggest slip once small ones add up to a bad position', async () => {
     const m = await findMistake(fake([-25, -70, -95, -125, -160]), g, s)
     expect(m).toMatchObject({ kind: 'drift', san: 'Nf3' })
+  })
+  it("doesn't call a game clean when Stockfish gives no answer", async () => {
+    await expect(findMistake(async () => [], g, s)).rejects.toThrow(NoAnswer)
   })
   it('ignores slips that leave you fine', async () => {
     expect(await findMistake(fake([-10, -20, -30, -35, -40]), g, s)).toBeNull()

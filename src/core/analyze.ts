@@ -74,7 +74,10 @@ export async function judge(
   return compare(search, key, uci, s.deepDepth, urgent)
 }
 
-/** Finds the first genuine mistake among your opening moves. */
+/** Stockfish gave no answer, so nothing can be said about a move. */
+export class NoAnswer extends Error {}
+
+/** Finds the first genuine mistake among your opening moves. Throws NoAnswer if it can't tell. */
 export async function findMistake(
   search: Search,
   game: Game,
@@ -100,7 +103,8 @@ export async function findMistake(
     const uci = game.ucis[ply]
     if (approved(game.keys[ply], uci)) continue
     const j = await judge(search, game.keys[ply], uci, s)
-    if (!j) continue
+    // Skipping the move would call it fine, which nobody has checked.
+    if (!j) throw new NoAnswer()
     if (j.loss >= s.threshold) return report(ply, j, 'mistake')
 
     total += j.loss

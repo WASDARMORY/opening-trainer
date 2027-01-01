@@ -120,7 +120,8 @@ export function LineDrill({ from, back }: { from: Spot | null; back: () => void 
     const j = await s.judge(key, uci).catch(() => null)
     if (run.current !== id) return
     setChecking(false)
-    if (!j || j.loss < s.settings.threshold) return good('Sound move')
+    if (!j) return setNote("Couldn't check that move. Try another.")
+    if (j.loss < s.settings.threshold) return good('Sound move')
     if (entry) void s.gradeEntry(entry.id, false)
     setScore((x) => ({ ...x, wrong: x.wrong + 1 }))
     setWrong({ uci, right: entry?.uci ?? j.best.uci, loss: j.loss, punish: toSan(key, j.played.pv) })
