@@ -69,7 +69,7 @@ async function run(name, setup) {
     }
     await button('Save line').waitFor()
     check(!early && (await page.getByText('8 moves is a good length').isVisible()), 'a line can be saved from move 6, or go on')
-    check(await page.getByText('Not castled yet · 2 pieces still at home').isVisible(), 'and says how far your development is')
+    check(await page.getByText('Not castled · 2 pieces at home').isVisible(), 'and says how far your development is')
     const save = await button('Save line').boundingBox()
     if (setup.hasTouch) check(save.y + save.height < (await page.locator('.top').boundingBox()).y, 'Save is in reach without scrolling')
     await shot('finished')
@@ -80,11 +80,11 @@ async function run(name, setup) {
 
     await button('Add another').click()
     await square('f6').locator('[data-piece]').waitFor({ state: 'detached' })
-    check(await page.getByText('Already in your lines: Nf6').isVisible(), 'shows which replies you have already covered')
+    check(await page.locator('.popular tr', { hasText: 'In your lines' }).getByRole('button', { name: 'Nf6' }).isVisible(), 'shows which replies you have already covered')
     await shot('building')
     // Stockfish watches as you build, and a wrong move can be taken back
     await play(a[3])
-    await page.locator('.live-lines li').nth(2).waitFor()
+    await page.locator('.popular tbody tr').nth(2).waitFor()
     const was = Number(/Depth (\d+)/.exec(await page.locator('.panel').innerText())?.[1])
     await page.waitForFunction((n) => Number(/Depth (\d+)/.exec(document.querySelector('.panel').innerText)?.[1]) > n, was)
     check(true, `live analysis keeps going deeper than ${was}`)
@@ -98,7 +98,7 @@ async function run(name, setup) {
     await square('d1').locator('[data-piece="wQ"]').waitFor()
     check(await square('f6').locator('[data-piece="bN"]').isVisible(), 'flags a bad move, and takes back both it and the reply')
     await page.getByRole('switch', { name: 'Stockfish' }).click()
-    check((await page.locator('.live-lines, .squares path[marker-end]').count()) === 0, 'live analysis can be turned off')
+    check((await page.locator('.popular .cost, .squares path[marker-end]').count()) === 0, 'live analysis can be turned off')
     await page.getByRole('switch', { name: 'Stockfish' }).click()
     // Every board turns around, and moves still land where you tap
     const whiteBelow = async () => (await square('a1').boundingBox()).y > (await square('a8').boundingBox()).y
@@ -253,12 +253,12 @@ async function run(name, setup) {
     await sign.getByText(/^Stockfish played /).waitFor({ timeout: 20_000 })
     await shot('off')
     await button('Save from here').click()
-    await page.locator('.live-lines li').first().waitFor()
+    await page.locator('.popular tr.best').first().waitFor()
     check((await page.locator('[data-square="e4"] [data-piece="wP"]').count()) === 1 && (await sign.count()) === 0, 'the builder opens at the same position')
     for (let i = 0; i < 9; i++) {
-      await page.locator('.live-lines .link').first().click()
+      await page.locator('.popular tr.best .link').first().click()
       await page.waitForFunction((n) => document.querySelectorAll('.line-moves button').length === n, i + 1)
-      if (i < 8) await page.locator('.live-lines .link').first().waitFor()
+      if (i < 8) await page.locator('.popular tr.best .link').first().waitFor()
     }
     const first = (await page.locator('.line-moves button').first().innerText()).replace(/^2\. /, '')
     await button('Save line').click()
@@ -451,9 +451,9 @@ async function keeps() {
     await page.getByRole('button', { name: 'Save from here' }).click()
     check((await page.getByRole('switch', { name: 'Set the moves before this too' }).count()) === 0, 'the choice to set earlier moves waits until there is a line to save')
     for (let i = 0; i < 9; i++) {
-      await page.locator('.live-lines .link').first().click()
+      await page.locator('.popular tr.best .link').first().click()
       await page.waitForFunction((n) => document.querySelectorAll('.line-moves button').length === n, i + 1)
-      if (i < 8) await page.locator('.live-lines .link').first().waitFor()
+      if (i < 8) await page.locator('.popular tr.best .link').first().waitFor()
     }
     await page.getByRole('switch', { name: 'Set the moves before this too' }).click()
     await page.setViewportSize({ width: 390, height: 780 })
@@ -509,12 +509,12 @@ async function people() {
       await page.getByRole('button', { name: /^(Choose|Add) an opening$/ }).tap()
       await page.getByRole('button', { name: /^Vienna Game/ }).tap()
       for (const q of ['b8', 'c6']) await page.locator(`[data-square="${q}"]`).tap()
-      await page.getByRole('heading', { name: 'Your options' }).waitFor()
+      await page.getByRole('table', { name: 'Your options' }).waitFor()
     }
     const row = (san) => page.locator('.popular tr', { has: page.getByRole('button', { name: san, exact: true }) })
     await open()
     await page.getByText('connect Lichess in Settings').waitFor()
-    await row('Bc4').getByText(/Best|Good/).first().waitFor({ timeout: 20_000 })
+    await page.locator('.popular tr.best').getByText('Best', { exact: true }).waitFor({ timeout: 20_000 })
     check(asked.bare === 1 && (await page.getByText('rejected').count()) === 0, 'without a token it rates moves, and says how to see more')
     await shot('bare')
 
@@ -531,15 +531,25 @@ async function people() {
     await page.getByRole('columnheader', { name: 'Masters' }).waitFor()
     check(await page.getByRole('columnheader', { name: 'Your level' }).isVisible(), 'after an error, trying again shows both groups')
     await row('Bc4').getByText('Good pick').waitFor({ timeout: 20_000 })
-    await row('f4').getByText(/Risky, but works|Good pick/).waitFor({ timeout: 20_000 })
+    await row('f4').getByText(/Risky but works|Good pick/).waitFor({ timeout: 20_000 })
     const text = (await row('f4').innerText()).replace(/\s+/g, ' ')
     check(/Your level: 30% play it, 6500 games. Won 55%/.test(text) && /Masters: 43% play it, 800 games. Won 38%, drew 31%, lost 31%/.test(text), 'shows how often each group plays a move and wins: ' + text)
-    await page.waitForFunction(() => !document.querySelector('.popular').innerText.includes('…'), null, { timeout: 30_000 })
+    await page.waitForFunction(() => [...document.querySelectorAll('.cost')].every((c) => !c.innerText.includes('…')), null, { timeout: 30_000 })
     check((await row('d4').getByText('Good pick').count()) === 0 && (await row('a3').count()) === 0, 'a move that does worse is no good pick, and flukes are left out')
     check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'it fits a phone')
     const usual = page.viewportSize()
     await page.setViewportSize({ width: 320, height: 568 })
     check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'even a small one')
+    await page.setViewportSize(usual)
+    await page.evaluate(() => scrollTo(0, 0))
+    const lowest = await page.evaluate(() => {
+      const bar = document.querySelector('.top').getBoundingClientRect().top
+      return [...document.querySelectorAll('.popular tbody tr')].filter((r) => r.getBoundingClientRect().bottom <= bar).length
+    })
+    check(lowest >= 3, `${lowest} moves are in view without scrolling in a browser`)
+    await page.setViewportSize({ width: 390, height: 797 })
+    check(await page.evaluate(() => [...document.querySelectorAll('.popular tbody tr')].every((r) => r.getBoundingClientRect().bottom <= document.querySelector('.top').getBoundingClientRect().top)), 'and all of them in the installed app')
+    if (folder) await page.screenshot({ path: `${folder}/lines-people-fits.png` })
     await page.setViewportSize(usual)
     await page.getByText('What this means').tap()
     await shot('both')

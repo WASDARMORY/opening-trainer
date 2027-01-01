@@ -103,7 +103,7 @@ export function candidates({ set, own, engine, near = [], masters = [] }: Source
   const mine = [...own].sort((a, b) => b.games - a.games)
   // The ones you would miss most come first, in case there isn't room for all.
   const all = new Map<string, string>()
-  for (const m of [...set, ...engine.slice(0, 1), ...mine.slice(0, 3), ...popular.slice(0, 5), ...engine, ...popular])
+  for (const m of [...set, ...engine.slice(0, 1), ...popular.slice(0, 3), ...mine.slice(0, 2), ...engine, ...popular, ...mine])
     if (all.size < max && !all.has(m.uci)) all.set(m.uci, m.san)
   const games = new Map(own.map((m) => [m.uci, m.games]))
   const best = (uci: string) => (engine.findIndex((m) => m.uci === uci) + 1 || 99)

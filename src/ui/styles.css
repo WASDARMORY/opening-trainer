@@ -170,14 +170,23 @@ th:last-child, td:last-child { padding-right: 0; }
 
 /* How people do with each move. */
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-.popular { display: grid; gap: 8px; }
-.popular small { display: block; font-size: .8rem; }
-.popular .link { min-width: 44px; min-height: 40px; text-align: left; }
-.popular .tag { margin-right: 4px; white-space: nowrap; }
-.popular td { padding-block: 6px; }
-.popular .cost { font-weight: 600; white-space: nowrap; }
-.crowd { position: relative; width: 24%; font-variant-numeric: tabular-nums; }
-.wdl { display: flex; width: 100%; max-width: 90px; height: 6px; margin: 3px 0; border-radius: 3px; overflow: hidden; }
+.popular { display: grid; gap: 6px; }
+.popular small { display: block; font-size: .78rem; line-height: 1.3; font-weight: 500; }
+.popular th { padding-block: 0 4px; vertical-align: top; line-height: 1.3; }
+.popular td { padding-block: 3px; line-height: 1.3; font-variant-numeric: tabular-nums; }
+.popular .move { position: relative; }
+/* The whole cell can be tapped, as the rows are low. */
+.popular .link { min-height: 22px; padding: 0; font-size: 1rem; }
+.popular .link::after { content: ''; position: absolute; inset: 0; }
+.popular .move small span + span::before { content: ' · '; color: var(--muted); }
+.popular tr { height: 42px; }
+.popular thead tr { height: 0; }
+.popular .set { color: var(--accent); }
+.popular .risky { white-space: nowrap; color: var(--ink); background: var(--warn-bg); border-radius: 4px; padding: 0 3px; margin-left: -3px; }
+.popular .cost, .crowd { font-weight: 600; white-space: nowrap; }
+.popular .best-line { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.crowd { position: relative; width: 24%; }
+.wdl { display: flex; width: 100%; max-width: 90px; height: 3px; margin-top: 2px; border-radius: 2px; overflow: hidden; background: var(--line); }
 .wdl i:nth-child(1) { background: var(--good); }
 .wdl i:nth-child(2) { background: var(--muted); opacity: .45; }
 .wdl i:nth-child(3) { background: var(--bad); }
@@ -230,11 +239,6 @@ th:last-child, td:last-child { padding-right: 0; }
 .sheet header { display: flex; justify-content: space-between; align-items: center; }
 .sheet header .icon-button { border: 0; margin-right: -10px; }
 /* Always room for three lines, so nothing below moves while Stockfish thinks. */
-.live-lines { min-height: 120px; }
-.live-lines li { display: flex; align-items: center; gap: 10px; height: 40px; }
-.live-lines b { flex: none; width: 3em; font-variant-numeric: tabular-nums; }
-.live-lines .link { flex: none; min-width: 44px; min-height: 40px; text-align: left; }
-.live-lines span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .choices li { display: flex; align-items: center; gap: 12px; min-height: 48px; border-bottom: 1px solid var(--line); }
 .choices li > :last-child { margin-left: auto; }
 .choices .on { margin-inline: -8px; padding-inline: 8px; border-radius: 8px; background: var(--good-bg); }
@@ -370,6 +374,9 @@ summary { cursor: pointer; color: var(--accent); padding: 6px 0; }
   .verdict.told { padding: 6px 12px; }
   .split, .side, .list-first { grid-template-columns: minmax(0, 1fr); gap: 8px; }
   .stage > *, .list-first .stage > * { max-width: none; }
+  /* Leaves room for the moves to choose from. */
+  .building .move-check { padding-block: 6px; }
+  .building .stage > .board { max-width: max(300px, min(100%, calc(100dvh - 440px))); }
   .with-eval { grid-template-columns: 22px minmax(0, 1fr); gap: 4px; }
   .eval b { font-size: 9px; }
   .panel { padding: 12px; gap: 10px; }

@@ -6,8 +6,8 @@ import { fenOf, play, START, turnOf } from '../core/position'
 import type { Color } from '../core/types'
 import { store, useStore } from '../services/store'
 import { Board } from './Board'
-import { lineArrows, LiveLines, MoveCheck, useLive } from './LiveEngine'
-import { focus, OddsTable, OpeningName, plural, Switch } from './parts'
+import { lineArrows, MoveCheck, useLive } from './LiveEngine'
+import { focus, OpeningName, plural, Switch } from './parts'
 import { MoveChoices } from './Popular'
 import { LineMoves, useFlip, useWalk, WalkBar } from './Walk'
 
@@ -28,8 +28,8 @@ export interface Plan {
 /** Whether your pieces are out yet, to help you see when a line is long enough. */
 function Development({ position, color }: { position: string; color: Color }) {
   const { king, home } = development(position, color)
-  const left = [king === 'waiting' && 'Not castled yet', king === 'stuck' && "Can't castle any more", home > 0 && `${plural(home, 'piece')} still at home`].filter(Boolean)
-  if (king !== 'waiting' && !home) left.push('Knights and bishops are out, so this is a good place to stop')
+  const left = [king === 'waiting' && 'Not castled', king === 'stuck' && "Can't castle", home > 0 && `${plural(home, 'piece')} at home`].filter(Boolean)
+  if (king !== 'waiting' && !home) left.push('Pieces out, a good place to stop')
   return <p className={`small developed ${king === 'castled' && !home ? 'win' : 'muted'}`}>{king === 'castled' && 'Castled. '}{left.join(' · ')}</p>
 }
 
@@ -60,7 +60,6 @@ export function Builder({ plan: { color, opening, lead, sans: saved, atEnd, whol
   const ready = at > start && (over || (!yours && at >= fullLength(color, MIN_MOVES)))
   const have = ready && s.lines.some((l) => covers(l, line))
   const long = over || at >= fullLength(color, GOOD_MOVES)
-  const set = s.setMoves(color, key)
 
   const wantPublic = !yours && !over && publicGames
   useEffect(() => {
@@ -83,8 +82,12 @@ export function Builder({ plan: { color, opening, lead, sans: saved, atEnd, whol
 
   const odds = yours || over ? [] : replyOdds(s.model(color), key, s.publicLookup, s.settings.drill)
 
+  const check = mine !== undefined && !have && (
+    <MoveCheck position={keys[mine]} uci={ucis[mine]} san={walk.sans[mine]} check={liveEngine} takeBack={() => walk.go(mine)} />
+  )
+
   return (
-    <div className="split">
+    <div className="split building">
       <div className="stage">
         <Board flipped={flip.flipped} position={key} color={color} last={ucis[at - 1]} evalAt={evalBar ? key : null} live={following ? live : undefined} arrows={following ? lineArrows(live) : []}
           onMove={playing ? add : undefined} />
@@ -102,36 +105,27 @@ export function Builder({ plan: { color, opening, lead, sans: saved, atEnd, whol
         ) : (
           <div className="row save-line">
             <button className={long ? 'primary' : ''} ref={over ? focus : undefined} onClick={() => void s.addLine(line)}>Save line</button>
-            {!over && <span className="muted small">{long ? 'Or play on' : `Or play on. ${GOOD_MOVES} moves is a good length`}</span>}
+            <div>
+              {!over && <p className="muted small">{long ? 'Or play on' : `${GOOD_MOVES} moves is a good length`}</p>}
+              <Development position={key} color={color} />
+            </div>
           </div>
         ))}
         {ready && canInclude && !have && <Switch label="Set the moves before this too" on={include} set={setInclude} />}
-        {ready && <Development position={key} color={color} />}
-        {mine !== undefined && !have && (
-          <MoveCheck position={keys[mine]} uci={ucis[mine]} san={walk.sans[mine]} check={liveEngine} takeBack={() => walk.go(mine)} />
-        )}
+        {ready && have && <Development position={key} color={color} />}
+        {/* On your turn you have seen this already, so the choices come first. */}
+        {!yours && check}
         {playing && (
-          <div>
-            <div className="bar-row">
-              <Switch label="Stockfish" on={liveEngine} set={(on) => void s.saveDrill({ liveEngine: on })} />
-              {live && live.depth > 0 && <span className="muted small">Depth {live.depth}{live.done ? '' : '…'}</span>}
-            </div>
-            {liveEngine && <LiveLines position={key} ply={at} live={live} onPick={add} />}
-          </div>
+          <MoveChoices position={key} ply={at} color={color} yours={yours} odds={odds} live={live} check={liveEngine} onPick={add} />
         )}
+        {yours && check}
+        {playing && <Switch label="Stockfish" on={liveEngine} set={(on) => void s.saveDrill({ liveEngine: on })} />}
         <div>
           <OpeningName name={opening} />
           <p className="muted small">As {side(color)} · Move {ready ? Math.ceil(at / 2) : Math.floor(at / 2) + 1}</p>
           {!ready && at > start && <Development position={key} color={color} />}
         </div>
         <LineMoves walk={walk} />
-        {playing && !yours && (
-          <>
-            {set.length > 0 && <p className="small">Already in your lines: {set.map((m) => m.san).join(', ')}</p>}
-            {odds.length > 0 ? <OddsTable odds={odds} onPick={add} /> : <p className="muted">Play any reply for your opponent.</p>}
-          </>
-        )}
-        {playing && yours && <MoveChoices position={key} color={color} live={live} check={liveEngine} onPick={add} />}
       </section>
     </div>
   )
