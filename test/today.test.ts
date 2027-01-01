@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { doneToday, todaysItems, type Item } from '../src/core/model'
+import { doneToday, scoreToday, todaysItems, type Item } from '../src/core/model'
 import type { Review } from '../src/core/types'
 
 const now = new Date(2026, 5, 10, 15).getTime()
@@ -24,4 +24,14 @@ it('counts new positions started today, so finishing some does not bring in more
 it('counts a position as done once it was drilled today and is not due again', () => {
   const items = [item('passed', now + 1, drill(hours(2))), item('missed', hours(1), drill(hours(1))), item('yesterday', now + 1, drill(hours(20))), item('new', hours(1))]
   expect(doneToday(items, now)).toBe(1)
+})
+
+it('scores the first try of the day at each position', () => {
+  const pass = (at: number): Review => ({ at, ok: true, from: 'drill' })
+  const game = (at: number): Review => ({ at, ok: true, from: 'game' })
+  const items = [
+    item('missed, then right', 0, drill(hours(2)), pass(hours(1))), item('right', 0, drill(hours(40)), pass(hours(1))),
+    item('yesterday', 0, pass(hours(20))), item('only played', 0, game(hours(1))), item('new', 0),
+  ]
+  expect(scoreToday(items, now)).toEqual({ drilled: 2, right: 1 })
 })

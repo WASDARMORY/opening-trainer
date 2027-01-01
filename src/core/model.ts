@@ -302,6 +302,13 @@ export function doneToday(items: Item[], now: number): number {
   return items.filter(({ entry: { card, history } }) => card.due > now && history.some((h) => h.from === 'drill' && h.at >= midnight)).length
 }
 
+/** How many positions you have drilled today, and how many of those you got on the first try. */
+export function scoreToday(items: Item[], now: number): { drilled: number; right: number } {
+  const midnight = new Date(now).setHours(0, 0, 0, 0)
+  const firsts = items.flatMap(({ entry }) => entry.history.find((h) => h.from === 'drill' && h.at >= midnight) ?? [])
+  return { drilled: firsts.length, right: firsts.filter((h) => h.ok).length }
+}
+
 /**
  * What to review today: everything that has come round again, plus the most important
  * few you have never drilled. Expects items most important first.

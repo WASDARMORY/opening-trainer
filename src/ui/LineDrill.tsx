@@ -139,7 +139,7 @@ export function LineDrill({ from, back }: { from: Spot | null; back: () => void 
     if (run.current !== id) return
     setChecking(false)
     if (!j) return setNote("Couldn't check that move. Try another.")
-    if (j.loss < s.settings.threshold) return good('Sound move')
+    if (j.loss < s.settings.threshold) return good('Good move')
     if (entry) void s.gradeEntry(entry.id, false)
     setScore((x) => ({ ...x, wrong: x.wrong + 1 }))
     const best = entry?.uci ?? j.best.uci
@@ -149,6 +149,7 @@ export function LineDrill({ from, back }: { from: Spot | null; back: () => void 
 
   const side = line.color === 'w' ? 'White' : 'Black'
   const right = wrong && play(key, wrong.right)?.san
+  const tally = [`${score.right} right`, score.wrong > 0 && `${score.wrong} wrong`].filter(Boolean).join(', ')
 
   return (
     <div className="split">
@@ -163,7 +164,7 @@ export function LineDrill({ from, back }: { from: Spot | null; back: () => void 
       </div>
       <section className="panel drill">
         {over ? (
-          <p className="verdict good"><strong>{over}</strong> <span>{score.right} right, {score.wrong} wrong</span></p>
+          <p className="verdict good"><strong>{over}</strong> <span>{tally}</span></p>
         ) : wrong ? (
           <>
             <p className="verdict bad"><strong>{play(key, wrong.uci)?.san}</strong> <span>−{Math.round(wrong.loss)}% win chance</span></p>
@@ -173,7 +174,7 @@ export function LineDrill({ from, back }: { from: Spot | null; back: () => void 
           <div>
             <OpeningName name={ply ? nameOpening(line.keys).opening : yours ? 'Play your first move' : `You are ${side}`} />
             <p className="muted small">
-              {[note, reply && !reply.odds.length && 'Stockfish is replying', (score.right > 0 || score.wrong > 0) && `${score.right} right, ${score.wrong} wrong`].filter(Boolean).join(' · ')}
+              {[note, reply && !reply.odds.length && 'Stockfish is replying', (score.right > 0 || score.wrong > 0) && tally].filter(Boolean).join(' · ')}
             </p>
           </div>
         )}

@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { inScope, todaysItems } from '../core/model'
 import { sessionFor, type Session } from '../core/progress'
 import { numbered } from '../core/position'
 import { useStore } from '../services/store'
@@ -22,7 +23,7 @@ const live = (session: Session, ids: Set<string>): Session => ({
 
 type Scope = 'new' | '10' | '25'
 
-export function FixDrill({ importGames, playOn, away }: { importGames: () => void; playOn: (spot: Spot) => void; away: boolean }) {
+export function FixDrill({ importGames, playOn, away, review }: { importGames: () => void; playOn: (spot: Spot) => void; away: boolean; review: () => void }) {
   const s = useStore()
   const fresh = useNewGames()
   const [picked, setPicked] = useState<Scope | null>(null)
@@ -33,7 +34,7 @@ export function FixDrill({ importGames, playOn, away }: { importGames: () => voi
       ? fresh
       : live(sessionFor(s.checkedGames.slice(0, Number(scope)), (id) => s.entries.get(id)), new Set(items.keys()))
 
-  const [run, setRun] = useState<{ positions: Session['positions']; queue: string[]; fixed: number; round: number; upTo: number } | null>(null)
+  const [run, setRun] = useState<{ positions: Session['positions']; queue: string[]; fixed: number; missed: string[]; round: number; upTo: number } | null>(null)
   const [first, setFirst] = useState(true)
 
   if (!s.checkedGames.length)
@@ -41,7 +42,7 @@ export function FixDrill({ importGames, playOn, away }: { importGames: () => voi
 
   const start = () =>
     setRun({
-      positions: session.positions, queue: session.positions.map((p) => p.id), fixed: 0, round: 0,
+      positions: session.positions, queue: session.positions.map((p) => p.id), fixed: 0, missed: [], round: 0,
       upTo: Math.max(...session.games.map((g) => g.endTime), s.settings.fixedUpTo),
     })
 
@@ -56,7 +57,7 @@ export function FixDrill({ importGames, playOn, away }: { importGames: () => voi
       // Anything you missed comes round again before the session ends.
       const queue = first ? rest : [...rest, id!]
       if (!queue.length) void s.saveSettings({ fixedUpTo: run.upTo })
-      setRun({ ...run, queue, fixed: run.fixed + (first ? 1 : 0), round: run.round + 1 })
+      setRun({ ...run, queue, fixed: run.fixed + (first ? 1 : 0), missed: first ? run.missed : [...run.missed, id!], round: run.round + 1 })
       setFirst(true)
     }
     return (
@@ -68,13 +69,22 @@ export function FixDrill({ importGames, playOn, away }: { importGames: () => voi
     )
   }
 
-  if (run)
+  if (run) {
+    const { drill } = s.settings
+    const all = run.positions.length
+    const right = all - new Set(run.missed).size
+    const due = todaysItems(s.items().filter((i) => inScope(i, drill)), drill.newPerDay, Date.now()).length
     return (
-      <Empty title={`All ${run.positions.length} fixed`} done>
-        <p>They'll come back in Review.</p>
-        <button className="primary" onClick={() => setRun(null)}>Done</button>
+      <Empty title={all === 1 ? 'Fixed' : `All ${all} fixed`} done>
+        {right > 0 && <p><strong>{right} of {all} right first time.</strong></p>}
+        <p>{all === 1 ? "It'll" : "They'll"} come back in Review.</p>
+        <div className="row">
+          <button className={due ? '' : 'primary'} onClick={() => setRun(null)}>Done</button>
+          {due > 0 && <button className="primary" onClick={review}>Review {due} due</button>}
+        </div>
       </Empty>
     )
+  }
 
   return (
     <section className="panel">

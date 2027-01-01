@@ -34,6 +34,8 @@ export function PositionCard({ item, game, top, steps, onDone, onNext, nextLabel
   const s = useStore()
   const [phase, setPhase] = useState<Phase>('ask')
   const [missed, setMissed] = useState(false)
+  /** You asked for the answer, so the move shown is one from your games. */
+  const [shown, setShown] = useState(false)
   const [note, setNote] = useState('')
   const [wrong, setWrong] = useState<{ uci: string; loss: number; punish: string[] } | null>(null)
 
@@ -90,7 +92,8 @@ export function PositionCard({ item, game, top, steps, onDone, onNext, nextLabel
   }
 
   const show = () => {
-    const { mistake } = correction.mistakes[0]
+    const { mistake } = correction.mistakes.find((m) => m.games.some((g) => g.id === example.id)) ?? correction.mistakes[0]
+    setShown(true)
     fail(mistake.uci, mistake.loss, mistake.punish)
   }
 
@@ -121,7 +124,7 @@ export function PositionCard({ item, game, top, steps, onDone, onNext, nextLabel
         )}
         {phase === 'wrong' && wrong && (
           <>
-            <p className="verdict bad"><strong>{play(key, wrong.uci)?.san}</strong> <span>−{Math.round(wrong.loss)}% win chance</span></p>
+            <p className="verdict bad"><strong>{shown && 'You played '}{play(key, wrong.uci)?.san}</strong> <span>−{Math.round(wrong.loss)}% win chance</span></p>
             <Why why={why} walk={walk} />
           </>
         )}
@@ -133,8 +136,8 @@ export function PositionCard({ item, game, top, steps, onDone, onNext, nextLabel
                 <button onClick={() => playOn({ color, sans: [...lead, entry.san] })}>Play on</button>
               )}
             </div>
-            <p className="verdict good told"><strong>{missed ? 'Coming back soon' : 'Correct'}</strong> <span>{does || entry.san}</span></p>
-            <LineMoves walk={walk} />
+            <p className={`verdict told ${missed ? '' : 'good'}`}><strong>{missed ? "You'll see this again soon" : 'Correct'}</strong> <span>{does || entry.san}</span></p>
+            {line.length > 1 && <LineMoves walk={walk} />}
           </>
         )}
         <More>

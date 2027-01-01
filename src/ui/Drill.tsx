@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { doneToday, inScope, pickWeighted, reviewWeights, todaysItems, type Item } from '../core/model'
+import { doneToday, inScope, pickWeighted, reviewWeights, scoreToday, todaysItems, type Item } from '../core/model'
 import { store, useStore } from '../services/store'
 import type { Spot } from './App'
 import { useLayer } from './back'
@@ -8,7 +8,7 @@ import { FixDrill, useNewGames } from './FixDrill'
 import { Icon, IconButton } from './Icon'
 import { LineDrill } from './LineDrill'
 import { NothingYet } from './NothingYet'
-import { Choice, Empty, when } from './parts'
+import { Choice, Empty, plural, when } from './parts'
 import { PositionCard } from './PositionCard'
 import { Sheet } from './Sheet'
 
@@ -44,8 +44,8 @@ export function Drill({ start, importGames }: { start: Mode; importGames: () => 
         {panel !== 'fix' && <IconButton icon="options" label="Drill options" onClick={() => setOptions(true)} />}
       </div>
       {/* The drill you left to play on waits where it was. */}
-      {mode === 'fix' && <FixDrill importGames={importGames} playOn={playOn} away={!!from} />}
-      {mode === 'review' && <ReviewDrill importGames={importGames} playOn={playOn} away={!!from} />}
+      {mode === 'fix' && <FixDrill importGames={importGames} playOn={playOn} away={!!from} review={() => setMode('review')} />}
+      {mode === 'review' && <ReviewDrill importGames={importGames} playOn={playOn} away={!!from} playLine={() => setMode('line')} />}
       {panel === 'line' && <LineDrill key={from ? from.color + from.sans.join() : 'start'} from={from} back={back} />}
       {options && panel !== 'fix' && (
         <Sheet title="Drill options" close={() => setOptions(false)}><DrillPanel mode={panel} /></Sheet>
@@ -55,7 +55,7 @@ export function Drill({ start, importGames }: { start: Mode; importGames: () => 
 }
 
 /** Positions from all your games, picked at random by weight. */
-function ReviewDrill({ importGames, playOn, away }: { importGames: () => void; playOn: (spot: Spot) => void; away: boolean }) {
+function ReviewDrill({ importGames, playOn, away, playLine }: { importGames: () => void; playOn: (spot: Spot) => void; away: boolean; playLine: () => void }) {
   const s = useStore()
   const d = s.settings.drill
   const scoped = s.items().filter((i) => inScope(i, d))
@@ -66,6 +66,7 @@ function ReviewDrill({ importGames, playOn, away }: { importGames: () => void; p
   const [current, setCurrent] = useState<{ item: Item; round: number } | null>(null)
   const [busy, setBusy] = useState(false)
   const done = doneToday(scoped, Date.now())
+  const today = scoreToday(scoped, Date.now())
 
   const next = useCallback((from: Item[], skip?: string) => {
     const { drill, threshold } = store.settings
@@ -91,8 +92,12 @@ function ReviewDrill({ importGames, playOn, away }: { importGames: () => void; p
       <Empty title={scoped.length ? 'Done for today' : 'No positions match'} done={scoped.length > 0}>
         {scoped.length ? (
           <>
+            {today.right > 0 && <p><strong>{today.right} of {plural(today.drilled, 'position')} right first time.</strong></p>}
             <p>{scoped.some((i) => !i.entry.history.length) ? 'New positions tomorrow.' : `Next one ${when(Math.min(...scoped.map((i) => i.entry.card.due)))}.`}</p>
-            <button onClick={() => setAhead(true)}>Keep going</button>
+            <div className="row">
+              <button onClick={() => setAhead(true)}>Keep going</button>
+              <button onClick={playLine}>Practice a line</button>
+            </div>
           </>
         ) : (
           <p>Change the color or opening in the options, or import more games.</p>

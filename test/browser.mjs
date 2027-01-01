@@ -298,12 +298,12 @@ try {
   const target = { Na5: ['c6', 'a5'], Nd4: ['c6', 'd4'], b5: ['b7', 'b5'] }[right]
   check(target, `recommends a sound move (${right})`)
   await move(...target)
-  await page.getByText('Coming back soon').waitFor()
-  const does = await page.locator('.verdict.good span').innerText()
+  await page.getByText("You'll see this again soon").waitFor()
+  const does = await page.locator('.verdict.told span').innerText()
   if (phone) {
     const [next, tabs] = [await page.getByRole('button', { name: 'Next', exact: true }).boundingBox(), await page.locator('.top').boundingBox()]
     check(next.y + next.height <= tabs.y, 'Next is in reach without scrolling')
-    const told = await page.locator('.verdict.good').boundingBox()
+    const told = await page.locator('.verdict.told').boundingBox()
     check(told.y + told.height <= tabs.y, `the result is readable without scrolling (${Math.round(tabs.y - told.y - told.height)}px to spare)`)
   }
   check(does.startsWith(`${right} `), `says what the right move does: ${does}`)
@@ -350,7 +350,7 @@ try {
   await shot('play-on')
   // On a phone by swiping back, which has to do the same as the button
   await (phone ? page.goBack() : page.getByRole('button', { name: 'Back to drill' }).click())
-  await page.getByText('Coming back soon').waitFor()
+  await page.getByText("You'll see this again soon").waitFor()
   await page.getByRole('button', { name: 'Next', exact: true }).waitFor()
   check(true, 'playing on comes back to the drill where you left it')
 
@@ -476,6 +476,7 @@ try {
   const answers = {}
   for (let i = 0; i < count; i++) {
     await page.getByRole('button', { name: 'Show answer' }).click()
+    if (!i) check(await page.locator('.verdict.bad').getByText('You played').isVisible(), 'asking for the answer says the move shown is one you played')
     const [text, san] = /^(.*) (\S+)$/s.exec(await solve()).slice(1)
     answers[text] = san
     await page.getByRole('button', { name: 'Next', exact: true }).click()
@@ -494,6 +495,15 @@ try {
   if (!phone) check(true, 'Enter goes on to the next position')
   await page.getByRole('heading', { name: `All ${count} fixed` }).waitFor()
   check(true, `finishes once all ${count} are right`)
+  check((await page.getByText('right first time').count()) === 0, 'without rubbing in that none were right first time')
+  const onward = page.getByRole('button', { name: /^Review \d+ due$/ })
+  console.log('      next steps:', (await page.locator('.empty button').allInnerTexts()).join(', '))
+  if (await onward.count()) {
+    await onward.click()
+    await page.getByRole('button', { name: 'Review', pressed: true }).waitFor()
+    await page.getByText('Find a better move').waitFor()
+    check(true, 'and leads on to what is due in Review')
+  }
   await later('1. e4 e5 2. Nf3 f6 3. Nxe5 fxe5 4. Qh5+ g6')
   await tab('Drill')
   await page.getByRole('button', { name: 'Last games (1)' }).click()
