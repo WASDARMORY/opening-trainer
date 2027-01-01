@@ -18,7 +18,7 @@ export interface Crowd {
 }
 
 /** Fewer games than this say more about luck than about the move. */
-const ENOUGH = 30
+export const ENOUGH = 30
 /** A move this common has been tried and tested. */
 const COMMON = 0.1
 

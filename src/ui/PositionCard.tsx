@@ -41,7 +41,10 @@ export function PositionCard({ item, game, top, steps, onDone, onNext, nextLabel
   const [note, setNote] = useState('')
   const [wrong, setWrong] = useState<{ uci: string; loss: number; punish: string[] } | null>(null)
 
-  const { entry, correction } = item
+  const { correction } = item
+  /** Another move you saved here, played in place of the usual answer. */
+  const [other, setOther] = useState<{ uci: string; san: string } | null>(null)
+  const entry = other ? { ...item.entry, ...other, line: [other.san] } : item.entry
   const { key, color } = entry
   const { ply } = correction
   const example = game ?? correction.mistakes[0]?.games[0]
@@ -67,7 +70,10 @@ export function PositionCard({ item, game, top, steps, onDone, onNext, nextLabel
   }
 
   const move = async (uci: string) => {
-    if (uci === entry.uci) {
+    // Lines can differ here. Any of the moves you set is right.
+    const also = phase !== 'wrong' && uci !== entry.uci ? s.setMoves(color, key).find((m) => m.uci === uci) : undefined
+    if (also) setOther({ uci, san: also.san })
+    if (uci === entry.uci || also) {
       if (!missed) void s.gradeEntry(entry.id, true)
       setPhase('done')
       onDone?.(!missed)
@@ -140,7 +146,7 @@ export function PositionCard({ item, game, top, steps, onDone, onNext, nextLabel
             <div className="row"><button disabled={phase === 'checking'} onClick={show}>Show answer</button></div>
           </>
         )}
-        {phase === 'wrong' && !wrong && <p className="verdict"><strong>{entry.san}</strong> <span>{does || 'is the move you saved'}</span></p>}
+        {phase === 'wrong' && !wrong && <p>{does || `${entry.san} is the move you saved.`}</p>}
         {phase === 'wrong' && wrong && (
           <>
             <p className="verdict bad"><strong>{shown && 'You played '}{play(key, wrong.uci)?.san}</strong> <span>−{Math.round(wrong.loss)}% win chance</span></p>
