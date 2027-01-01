@@ -1,7 +1,8 @@
-import { useState, type ReactNode } from 'react'
+import { useMemo, useState, type ReactNode } from 'react'
 import { isGood } from '../core/analyze'
 import type { Item } from '../core/model'
 import { numbered, play, START, toSan } from '../core/position'
+import { purpose } from '../core/purpose'
 import type { Game } from '../core/types'
 import { useStore } from '../services/store'
 import type { Spot } from './App'
@@ -48,6 +49,7 @@ export function PositionCard({ item, game, top, onDone, onNext, nextLabel = 'Nex
   const line = phase === 'done' ? ownLine(entry, ply, lineMoves) : phase === 'wrong' ? moves : []
   const walk = useWalk(phase === 'done' ? 'done' : (wrong?.uci ?? 'ask'), START, [...lead, ...line], ply, phase === 'done' ? ply + 1 : ply)
   const home = walk.at === ply
+  const does = useMemo(() => purpose(key, entry.uci), [key, entry.uci])
 
   const fail = (uci: string, loss: number, punish: string[]) => {
     if (!missed) void s.gradeEntry(entry.id, false)
@@ -118,7 +120,7 @@ export function PositionCard({ item, game, top, onDone, onNext, nextLabel = 'Nex
         )}
         {phase === 'done' && (
           <>
-            <p className="verdict good"><strong>{entry.san}</strong> <span>{missed ? 'Coming back soon' : 'Correct'}</span></p>
+            <p className="verdict good told"><strong>{missed ? 'Coming back soon' : 'Correct'}</strong> <span>{does || entry.san}</span></p>
             <div className="row">
               <button className="primary" onClick={onNext}>{nextLabel}</button>
               {Math.floor(ply / 2) + 1 < lineMoves && (

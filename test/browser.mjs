@@ -205,7 +205,12 @@ try {
   check(target, `recommends a sound move (${right})`)
   await move(...target)
   await page.getByText('Coming back soon').waitFor()
-  check(true, 'explains the mistake and has you play the right move')
+  const does = await page.locator('.verdict.good span').innerText()
+  if (phone) {
+    const [next, tabs] = [await page.getByRole('button', { name: 'Next', exact: true }).boundingBox(), await page.locator('.top').boundingBox()]
+    check(next.y + next.height <= tabs.y, 'Next is in reach without scrolling')
+  }
+  check(does.startsWith(`${right} `), `says what the right move does: ${does}`)
   await shot('drill-right')
 
   // Playing on from a position, past the end of anyone's games

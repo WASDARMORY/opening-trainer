@@ -58,7 +58,7 @@ and what gets priority: how often you face it, how costly your mistake is, how p
 know it. Each mode keeps its own priorities. The eval bar can be hidden there too. After a
 mistake, it shows the position your move would have led to.
 
-**Explanations.** After a mistake, **Show why** plays Stockfish's line out on the board. The
+**Explanations.** Once you find the right move, one sentence says what it does on the board. After a mistake, **Show why** plays Stockfish's line out on the board. The
 reset button returns to the position, and the arrows step through by hand. The reasons shown are only facts checked against that line: checkmate, undefended pieces,
 double attacks, lost material and lost castling. When there is no such fact, the app says so
 instead of guessing. The reasons come from `src/core/explain.ts`, tested on well-known traps.

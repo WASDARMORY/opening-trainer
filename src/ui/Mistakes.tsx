@@ -1,6 +1,7 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import type { Item } from '../core/model'
 import { familyOf, numbered, START } from '../core/position'
+import { purpose } from '../core/purpose'
 import type { Color } from '../core/types'
 import { useStore } from '../services/store'
 import type { Spot } from './App'
@@ -83,6 +84,7 @@ function Detail({ item, open }: { item: Item; open: (spot: Spot) => void }) {
   const { ply, mistakes } = correction
   const [shown, setShown] = useState(mistakes[0].mistake.uci)
   const bad = mistakes.find((m) => m.mistake.uci === shown)
+  const does = useMemo(() => purpose(key, entry.uci), [key, entry.uci])
   const lead = mistakes[0].games[0].sans.slice(0, ply)
   const { why, moves } = useWhy(
     bad ? { color, key, ply, bad: shown, good: entry.uci, punish: bad.mistake.punish } : null,
@@ -110,11 +112,12 @@ function Detail({ item, open }: { item: Item; open: (spot: Spot) => void }) {
         </div>
         {bad ? <Why why={why} walk={walk} /> : (
           <>
-            <p>{SOURCE[entry.source]}</p>
+            {does && <p className="reason">{does}</p>}
             <LineMoves walk={walk} />
           </>
         )}
         <More>
+          {!bad && <p>{SOURCE[entry.source]}</p>}
           {bad && <MoreWhy why={why} walk={walk} model={item.model} />}
           {bad?.mistake.kind === 'drift' && <p>The biggest of several small slips that added up.</p>}
           <p>{correction.opening}</p>

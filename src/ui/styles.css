@@ -98,6 +98,8 @@ legend { padding: 0; margin-bottom: 8px; font-weight: 600; }
 .moves { font-variant-numeric: tabular-nums; overflow-wrap: anywhere; color: var(--muted); }
 .verdict { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 0 12px; padding: 8px 12px; border-radius: 8px; font-weight: 600; }
 .verdict strong { font-size: 1.15rem; }
+.verdict.told { display: grid; }
+.verdict.told span { color: var(--ink); font-weight: 400; }
 .verdict.good { background: var(--good-bg); color: var(--good); }
 .verdict.bad { background: var(--bad-bg); color: var(--bad); }
 .plain { list-style: none; margin: 0; padding: 0; }
