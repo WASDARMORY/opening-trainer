@@ -1,11 +1,12 @@
 import { Chess, type Color as Side, type PieceSymbol, type Square } from 'chess.js'
 import { fenOf, keyOf, numbered } from './position'
+import { deeds } from './purpose'
 import type { Color } from './types'
 
 /**
  * Explains a mistake using only facts that can be checked on the board: checkmate,
- * loose pieces, double attacks, material and castling. It never guesses at strategy,
- * and returns nothing when there is no such fact to point at.
+ * loose pieces, double attacks, material and castling. It never guesses at strategy.
+ * With none of those to point at, it says what the better move does on the board.
  */
 
 const VALUE: Record<PieceSymbol, number> = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 100 }
@@ -41,7 +42,7 @@ export function steps(key: string, ucis: string[]): Step[] {
   return out
 }
 
-/** Pieces each side has lost in the first `n` moves, with like-for-like trades removed. */
+/** Pieces each side has lost in the first `n` moves, with even trades removed. A knight for a bishop is even. */
 function losses(line: Step[], n: number, me: Color) {
   const mine: PieceSymbol[] = []
   const theirs: PieceSymbol[] = []
@@ -51,6 +52,12 @@ function losses(line: Step[], n: number, me: Color) {
     const i = cancel.indexOf(s.captured)
     if (i >= 0) cancel.splice(i, 1)
     else gain.push(s.captured)
+  }
+  // At most one side still has knights or bishops of each kind, so name whichever went first.
+  const minor = (list: PieceSymbol[]) => list.findLastIndex((p) => VALUE[p] === 3)
+  while (minor(mine) >= 0 && minor(theirs) >= 0) {
+    mine.splice(minor(mine), 1)
+    theirs.splice(minor(theirs), 1)
   }
   const worth = (list: PieceSymbol[]) => list.reduce((sum, p) => sum + VALUE[p], 0)
   return { mine, theirs, net: worth(theirs) - worth(mine) }
@@ -119,6 +126,12 @@ function doubleAttack(step: Step, me: Color) {
   return hit.length > 1 && hit[0].type !== 'p' ? hit.slice(0, 3) : null
 }
 
+/** Your material lead, in pawns. */
+const lead = (key: string, me: Color) =>
+  new Chess(fenOf(key)).board().flat().reduce((n, p) => n + (p ? VALUE[p.type] * (p.color === me ? 1 : -1) : 0), 0)
+
+const queens = (key: string) => /q/i.test(key.split(' ')[0])
+
 const rights = (key: string, me: Color) =>
   [...key.split(' ')[2]].some((c) => (me === 'w' ? 'KQ' : 'kq').includes(c))
 
@@ -149,6 +162,8 @@ export function explain({ key, ply, color, bad, good, after, mateIn }: Lines): E
   const better = steps(key, good.slice(0, 14))
   const facts: string[] = []
   let used = 0
+  const ahead = lead(key, color)
+  let costly = false
   const at = (i: number) => numbered([line[i].san], ply + i)
   const say = (text: string, upTo: number) => {
     facts.push(text)
@@ -190,18 +205,38 @@ export function explain({ key, ply, color, bad, good, after, mateIn }: Lines): E
     const given = lasting(line.slice(1), color, (net) => net > 1)
     if (lost) {
       const known = loose && lost.mine.length === 1 && lost.mine[0] === loose && lost.n <= 2
-      if (!known) say(`By ${at(lost.n - 1)}, you have lost ${swap(lost.mine, lost.theirs)}.`, lost.n - 1)
+      costly = lost.net <= -3
+      const verb = ahead >= -lost.net ? 'given back' : 'lost'
+      if (!known) say(`After ${at(lost.n - 1)}, you have ${verb} ${swap(lost.mine, lost.theirs)}.`, lost.n - 1)
     } else if (given && after < 45) {
       say(`Your opponent gives up ${swap(given.theirs, given.mine)}, and Stockfish still prefers their side.`, given.n)
     } else if (won && now.every((q) => q.net <= 0)) {
-      facts.push(`${better[0].san} would have won ${swap(won.theirs, won.mine)}.`)
+      facts.push(`${better[0].san} would have won ${ahead <= -won.net ? 'back ' : ''}${swap(won.theirs, won.mine)}.`)
     }
   }
 
   if (rights(key, color) && !castled(line, color)) {
     const lost = line.findIndex((s) => !rights(s.key, color))
     const keeps = better.length > 0 && (castled(better, color) || rights(better.at(-1)!.key, color))
-    if (lost >= 0 && keeps && mate < 0) say(`After ${at(lost)}, you can no longer castle.`, lost)
+    // Far down the line, or with the queens gone, it hardly matters.
+    const matters = lost >= 0 && lost <= 4 && queens(line[lost].key) && !costly
+    if (matters && keeps && mate < 0)
+      say(lost ? `After ${at(lost)}, you can no longer castle.` : `${at(0)} gives up the right to castle.`, lost)
+  }
+
+  // Taken by something cheaper, and never made up for.
+  if (!facts.length && reply?.captured && losses(line, line.length, color).net < 0) {
+    const taker = new Chess(fenOf(line[0].key)).get(reply.uci.slice(0, 2) as Square)!.type
+    const won = Math.max(0, ...[line[0], line[2]].map((s) => (s?.captured ? VALUE[s.captured] : 0)))
+    if (VALUE[taker] < VALUE[reply.captured] && won < VALUE[reply.captured])
+      say(`${at(1)} takes your ${NAME[reply.captured]} with a ${NAME[taker]}.`, 1)
+  }
+
+  // With nothing to point at, say what the better move does that yours doesn't.
+  if (!facts.length && better.length) {
+    const yours = deeds(key, bad[0]).does
+    const does = deeds(key, good[0]).does.filter((d) => !yours.includes(d)).slice(0, 2)
+    if (does.length) facts.push(`Instead, ${better[0].san} ${does.join(' and ')}.`)
   }
 
   // Every move mentioned above has to be in the line you can step through.

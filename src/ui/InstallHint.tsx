@@ -8,7 +8,7 @@ export const InstallHint = ({ first }: { first?: boolean }) =>
     <p className="notice small">
       <span>
         <strong>On an iPhone, do this first:</strong> tap Share, then <strong>Add to Home Screen</strong>, and open it
-        from there. Games you import in Safari don't carry over.
+        from there. It's called <strong>Openings</strong>. Games you import in Safari don't carry over.
       </span>
     </p>
   ) : (

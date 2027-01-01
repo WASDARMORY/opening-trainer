@@ -24,36 +24,46 @@ async function why(moves: string, better: string) {
   return { ...r, text: r.facts.join(' ') }
 }
 
-const CASES: Record<string, [string, string, RegExp | null]> = {
+const CASES: Record<string, [string, string, RegExp]> = {
   'Fried Liver': ['1. e4 e5 2. Nf3 Nc6 3. Bc4 Nf6 4. Ng5 d5 5. exd5 Nxd5', 'Na5', /no longer castle/],
   "Scholar's mate": ['1. e4 e5 2. Qh5 Nc6 3. Bc4 Nf6', 'g6', /4\. Qxf7# is checkmate/],
   Damiano: ['1. e4 e5 2. Nf3 f6 3. Nxe5 fxe5', 'Qe7', /4\. Qh5\+ attacks your king on e8 and your pawn on e5 at once/],
   'loose pawn': ['1. e4 c5 2. Nf3 d6 3. d4 cxd4 4. Qxd4 Nc6 5. Qd1 Nf6 6. Bg5', 'Nc3', /Your pawn on e4 has no defender, and 6\.\.\. Nxe4 takes it/],
   'hung knight': ['1. e4 e5 2. Nf3 Nc6 3. Bc4 Nd4 4. Nxe5', 'O-O', /4\.\.\. Qg5 attacks|lost/],
   'hung queen': ['1. e4 d5 2. exd5 Qxd5 3. Nc3 Qe5+ 4. Be2 Qxh2', 'c6', /lost|takes it/],
-  'quiet slip': ['1. e4 e5 2. Nf3 Nc6 3. Bc4 Bc5 4. O-O Nf6 5. d3 d6 6. Kh1', 'c3', null],
+  'quiet slip': ['1. e4 e5 2. Nf3 Nc6 3. Bc4 Bc5 4. O-O Nf6 5. d3 d6 6. Kh1', 'c3', /^Instead, c3 covers d4\.$/],
 }
 
 describe('explanations, with real Stockfish', () => {
   it.concurrent.each(Object.entries(CASES))('%s', async (_, [moves, better, expected]) => {
     const r = await why(moves, better)
-    if (expected) expect(r.text).toMatch(expected)
-    else expect(r.facts).toEqual([])
+    expect(r.text).toMatch(expected)
     expect(r.line.length).toBeGreaterThan(0)
   })
 })
 
 describe('material claims', () => {
   const at = (moves: string) => { const g = game(moves); return { key: g.keys.at(-1)!, ply: g.ucis.length } }
-  it('says nothing while pieces are still being traded', () => {
+  it('claims nothing lost while pieces are still being traded', () => {
     const { key, ply } = at('1. e4 d5')
     const r = explain({ key, ply, color: 'w', bad: ['b1c3', 'd5e4', 'c3e4'], good: ['e4d5', 'd8d5'], after: 48 })
-    expect(r.facts).toEqual([])
+    expect(r.facts).toEqual(['Instead, exd5 takes the pawn on d5.'])
   })
   it('does not call an ordinary trade a hanging piece', () => {
     const { key, ply } = at('1. e4 e5 2. Nf3 Nc6 3. Bb5 a6')
     const r = explain({ key, ply, color: 'w', bad: ['b5c6', 'd7c6', 'e1g1', 'f8d6'], good: ['b5a4', 'g8f6', 'e1g1', 'f8e7'], after: 48 })
-    expect(r.facts).toEqual([])
+    expect(r.facts).toEqual(['Instead, Ba4 gets your bishop away from the pawn on a6.'])
+  })
+  it('names a defended piece taken by something cheaper', () => {
+    const { key, ply } = at('1. d4 d5 2. c4 e6 3. Nc3 Nf6 4. Bg5')
+    const r = explain({ key, ply, color: 'b', bad: ['f6e4', 'g5d8', 'f8b4', 'd8g5'], good: ['f8e7', 'e2e3'], after: 8 })
+    expect(r.facts[0]).toBe('5. Bxd8 takes your queen with a bishop.')
+  })
+  it('counts a knight for a bishop as even, and names the piece that went first', () => {
+    const { key, ply } = at('1. d4 Nf6 2. c4 g6 3. Nc3')
+    const bad = ['f8h6', 'c1h6', 'd7d5', 'c4d5', 'f6d5', 'e2e4', 'd5c3', 'b2c3', 'c7c5', 'g1f3']
+    const r = explain({ key, ply, color: 'b', bad, good: ['f8g7', 'e2e4', 'd7d6', 'g1f3'], after: 8 })
+    expect(r.facts).toContain('After 7. bxc3, you have lost a bishop.')
   })
   it('does not count a queen that is about to be won back (Elephant Trap)', () => {
     const { key, ply } = at('1. d4 d5 2. c4 e6 3. Nc3 Nf6 4. Bg5 Nbd7 5. cxd5 exd5')

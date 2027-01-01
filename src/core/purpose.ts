@@ -21,21 +21,22 @@ const SQUARES = [...'abcdefgh'].flatMap((f) => [...'12345678'].map((r) => (f + r
 const canMove = (c: Chess, from: Square, side: Side) =>
   SQUARES.some((to) => c.get(to)?.color !== side && c.attackers(to, side).includes(from))
 
-export function purpose(key: string, uci: string): string {
+/** Everything worth saying about a move, most telling first, each to follow the move's name. */
+export function deeds(key: string, uci: string): { san: string; does: string[] } {
   const before = new Chess(fenOf(key))
   const after = new Chess(fenOf(key))
   let m: Move
   try {
     m = after.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] })
   } catch {
-    return ''
+    return { san: '', does: [] }
   }
   const me = m.color
   const them: Side = me === 'w' ? 'b' : 'w'
   const does: string[] = []
 
-  if (m.san.endsWith('#')) return `${m.san} is checkmate.`
-  if (m.promotion) return ''
+  if (m.san.endsWith('#')) return { san: m.san, does: ['is checkmate'] }
+  if (m.promotion) return { san: m.san, does: [] }
 
   if (m.captured && !m.isEnPassant()) {
     const free = !before.attackers(m.to, them).length && !after.attackers(m.to, them).length
@@ -45,13 +46,15 @@ export function purpose(key: string, uci: string): string {
   // A piece that could have been taken for nothing, or by something cheaper.
   const hunters = before.attackers(m.from, them)
   const cheaper = hunters.find((sq) => VALUE[before.get(sq)!.type] < VALUE[m.piece])
-  const hunter = cheaper ?? (before.attackers(m.from, me).length ? undefined : hunters[0])
+  const found = cheaper ?? (before.attackers(m.from, me).length ? undefined : hunters[0])
+  // Capturing the attacker is not getting away from it.
+  const hunter = found === m.to ? undefined : found
   if (hunter && m.piece !== 'k' && !after.attackers(m.to, them).length)
     does.push(`gets your ${NAME[m.piece]} away from the ${NAME[before.get(hunter)!.type]} on ${hunter}`)
 
   if (m.san.endsWith('+')) does.push('gives check')
-  const targets = pieces(after, them)
-    .filter((p) => p.type !== 'k' && after.attackers(p.square, me).includes(m.to) && !before.attackers(p.square, me).length)
+  const fresh = pieces(after, them).filter((p) => p.type !== 'k' && p.square !== hunter && after.attackers(p.square, me).includes(m.to) && !before.attackers(p.square, me).length)
+  const targets = fresh
     .filter((p) => VALUE[p.type] > VALUE[m.piece] || !after.attackers(p.square, them).length)
     .sort((a, b) => VALUE[b.type] - VALUE[a.type])
   // Attacking something means little if the attacker can simply be taken.
@@ -64,7 +67,7 @@ export function purpose(key: string, uci: string): string {
     .sort((a, b) => VALUE[b.type] - VALUE[a.type])
   if (saved.length) does.push(`defends your ${NAME[saved[0].type]} on ${saved[0].square}`)
 
-  if (m.isKingsideCastle() || m.isQueensideCastle()) does.push('gets your king castled')
+  if (m.isKingsideCastle() || m.isQueensideCastle()) does.push('moves your king away from the center')
   if (HOME[m.from] === m.piece) does.push(`develops your ${NAME[m.piece]}`)
   if (m.piece === 'p') {
     if (CENTER.includes(m.to) && !m.captured) does.push('takes space in the center')
@@ -77,5 +80,19 @@ export function purpose(key: string, uci: string): string {
     const covered = CENTER.find((sq) => after.attackers(sq as Square, me).includes(m.to))
     if (covered && !CENTER.includes(m.to)) does.push(`covers ${covered}`)
   }
-  return does.length ? `${m.san} ${does.slice(0, 2).join(' and ')}.` : ''
+  // Smaller things, only when there is nothing else to say.
+  if (!does.length && safe && fresh.length) {
+    const [p] = fresh.sort((a, b) => VALUE[b.type] - VALUE[a.type])
+    does.push(`puts pressure on the ${NAME[p.type]} on ${p.square}`)
+  }
+  if (!does.length && m.piece === 'p') {
+    const side = SQUARES.find((sq) => 'bg'.includes(sq[0]) && '45'.includes(sq[1]) && after.attackers(sq, me).includes(m.to))
+    if (side) does.push(`covers ${side}`)
+  }
+  return { san: m.san, does }
+}
+
+export function purpose(key: string, uci: string): string {
+  const { san, does } = deeds(key, uci)
+  return does.length ? `${san} ${does.slice(0, 2).join(' and ')}.` : ''
 }
