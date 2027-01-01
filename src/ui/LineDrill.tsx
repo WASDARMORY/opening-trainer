@@ -27,6 +27,13 @@ function fresh(color: Color, sans: string[] = []): Line {
   return line
 }
 
+/** A move you got wrong, with the moves that led there. */
+interface Missed {
+  lead: string[]
+  played: string
+  right: string
+}
+
 /** Time the opponent takes, so you can see your own move land first. */
 const THINK = 450
 
@@ -41,21 +48,32 @@ export function LineDrill({ from, back }: { from: Spot | null; back: () => void 
   const [wrong, setWrong] = useState<{ uci: string; right: string; loss: number; punish: string[] } | null>(null)
   const [reply, setReply] = useState<{ odds: Odds[]; uci: string } | null>(null)
   const [score, setScore] = useState({ right: 0, wrong: 0 })
+  const [missed, setMissed] = useState<Missed[]>([])
   const [round, setRound] = useState(0)
   const run = useRef(0)
 
-  const start = useCallback(() => {
+  const begin = useCallback((next: Line) => {
     run.current++
     setRound((n) => n + 1)
-    const { color } = store.settings.drill
-    setLine(from ? fresh(from.color, from.sans) : fresh(color === 'both' ? (Math.random() < 0.5 ? 'w' : 'b') : color))
+    setLine(next)
     setOver('')
     setNote('')
     setChecking(false)
     setWrong(null)
     setReply(null)
     setScore({ right: 0, wrong: 0 })
-  }, [from])
+  }, [])
+  const start = useCallback(() => {
+    const { color } = store.settings.drill
+    setMissed([])
+    begin(from ? fresh(from.color, from.sans) : fresh(color === 'both' ? (Math.random() < 0.5 ? 'w' : 'b') : color))
+  }, [begin, from])
+  /** Plays on again from a move you missed. The others stay listed for when this line ends. */
+  const retry = (m: Missed) => {
+    setMissed((all) => all.filter((x) => x !== m))
+    begin(fresh(line.color, m.lead))
+    scrollTo({ top: 0 })
+  }
 
   // Start over when the line being practiced no longer matches the options.
   useEffect(start, [start, d.color, d.family])
@@ -124,7 +142,9 @@ export function LineDrill({ from, back }: { from: Spot | null; back: () => void 
     if (j.loss < s.settings.threshold) return good('Sound move')
     if (entry) void s.gradeEntry(entry.id, false)
     setScore((x) => ({ ...x, wrong: x.wrong + 1 }))
-    setWrong({ uci, right: entry?.uci ?? j.best.uci, loss: j.loss, punish: toSan(key, j.played.pv) })
+    const best = entry?.uci ?? j.best.uci
+    setMissed((all) => [...all, { lead: line.sans, played: play(key, uci)!.san, right: play(key, best)?.san ?? '' }])
+    setWrong({ uci, right: best, loss: j.loss, punish: toSan(key, j.played.pv) })
   }
 
   const side = line.color === 'w' ? 'White' : 'Black'
@@ -162,6 +182,16 @@ export function LineDrill({ from, back }: { from: Spot | null; back: () => void 
             {over && from && <button className="primary" onClick={back}>Back to drill</button>}
             <button className={over && !from ? 'primary' : ''} onClick={start}>{over && !from ? 'New line' : 'Restart'}</button>
           </div>
+        )}
+        {over && missed.length > 0 && (
+          <ul className="plain choices">
+            {missed.map((m) => (
+              <li key={m.lead.join() + m.played}>
+                <span className="fix"><s>{numbered([m.played], m.lead.length)}</s> <strong>{m.right}</strong></span>
+                <button className="quiet" aria-label={`Try ${numbered([m.played], m.lead.length)} again`} onClick={() => retry(m)}>Try again</button>
+              </li>
+            ))}
+          </ul>
         )}
         {ply > 0 && (
           <More>

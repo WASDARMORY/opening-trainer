@@ -51,7 +51,8 @@ little data.
   the 10 most important new ones each day. You can change that number in the options.
 - *Play the line* plays an opening against you with realistic replies, for 6 moves unless you choose more in the options. Once
   nobody's games reach the position, Stockfish picks from its best replies; you can turn that
-  off. **Play on** starts a line from the position you just solved.
+  off. When a line ends, the moves you missed are listed, each with a way to try it again.
+  **Play on** starts a line from the position you just solved.
 
 The options button above the board sets the color, opening and length. **More options** there switches the opponent source (your games, public games or both)
 and what gets priority: how often you face it, how costly your mistake is, how poorly you

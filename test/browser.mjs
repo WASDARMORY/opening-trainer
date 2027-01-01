@@ -81,6 +81,16 @@ try {
 
   /** Moves that led to the position, from the details under the board. */
   const lead = () => page.evaluate(() => [...document.querySelectorAll('.more p')].map((p) => p.textContent).find((t) => t.startsWith('1. ')) ?? '')
+  /** Plays the move the app asks for after a mistake. */
+  const solve = async () => {
+    const chess = new Chess()
+    const text = await lead()
+    if (text) chess.loadPgn(text)
+    const san = await page.locator('.todo strong').innerText()
+    const m = chess.move(san)
+    await move(m.from, m.to)
+    return `${text} ${san}`
+  }
   const options = async (change) => {
     await page.getByRole('button', { name: 'Drill options' }).click()
     await page.getByText('More options').click()
@@ -260,9 +270,23 @@ try {
   await page.getByText('Stockfish is replying').waitFor({ timeout: 20_000 })
   const played = await lead()
   check(played.includes(`5. exd5 ${right} 6.`), `plays on from the position: ${played.slice(-16)}`)
+  await move('e8', 'e7')
+  await page.getByText('win chance').waitFor({ timeout: 20_000 })
+  await solve()
+  await page.getByText('Reached move 6').waitFor({ timeout: 20_000 })
+  const misses = page.locator('.choices li')
+  check((await misses.count()) === 1 && /6\.\.\. Ke7\s+\S+/.test(await misses.first().innerText()), `a finished line lists what you missed: ${(await misses.first().innerText()).replace(/\s+/g, ' ')}`)
+  await shot('line-over')
+  if (phone) {
+    const [fresh, tabs] = [await page.getByRole('button', { name: 'Back to drill' }).boundingBox(), await page.locator('.top').boundingBox()]
+    check(fresh.y + fresh.height <= tabs.y, 'what to do next is in reach after a line')
+  }
+  await page.getByRole('button', { name: 'Try 6... Ke7 again' }).click()
+  await page.getByText('Your move', { exact: true }).waitFor()
+  check((await lead()).startsWith(played), 'trying again goes back to just before the mistake')
   await move('c7', 'c6')
   await page.getByText('Reached move 6').waitFor({ timeout: 20_000 })
-  check(true, 'practice lines stop at move 6')
+  check((await misses.count()) === 0, 'practice lines stop at move 6, and a move you got right is no longer listed')
   await shot('play-on')
   // On a phone by swiping back, which has to do the same as the button
   await (phone ? page.goBack() : page.getByRole('button', { name: 'Back to drill' }).click())
@@ -380,15 +404,6 @@ try {
   check((await status()) === 'Forgotten', 'repeating the old mistake in a real game brings it back')
 
   // Fixing the last games, including one missed on purpose
-  const solve = async () => {
-    const chess = new Chess()
-    const text = await lead()
-    if (text) chess.loadPgn(text)
-    const san = await page.locator('.todo strong').innerText()
-    const m = chess.move(san)
-    await move(m.from, m.to)
-    return `${text} ${san}`
-  }
   await tab('Drill')
   await page.getByRole('button', { name: 'Last games' }).click()
   check(await page.getByRole('heading', { name: /Mistakes in \d+ of 10 games/ }).isVisible(), 'sums up the last 10 games')
