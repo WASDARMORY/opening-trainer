@@ -6,7 +6,7 @@ import type { Game } from '../core/types'
 import { useStore } from '../services/store'
 import type { Spot } from './App'
 import { Board, type Arrow } from './Board'
-import { More, pct, plural, points, SOURCE, StatusTag } from './parts'
+import { More, OpeningName, pct, plural, points, SOURCE, StatusTag } from './parts'
 import { LineMoves, MoreWhy, ownLine, useWalk, useWhy, WalkBar, Why } from './Walk'
 
 type Phase = 'ask' | 'checking' | 'wrong' | 'done'
@@ -22,10 +22,12 @@ interface Props {
   onNext: () => void
   nextLabel?: string
   playOn: (spot: Spot) => void
+  /** Out of sight while you play on, but kept as it is. */
+  away: boolean
 }
 
 /** One position to solve. Give it a new key to start it afresh. */
-export function PositionCard({ item, game, top, onDone, onNext, nextLabel = 'Next', playOn }: Props) {
+export function PositionCard({ item, game, top, onDone, onNext, nextLabel = 'Next', playOn, away }: Props) {
   const s = useStore()
   const [phase, setPhase] = useState<Phase>('ask')
   const [missed, setMissed] = useState(false)
@@ -87,6 +89,7 @@ export function PositionCard({ item, game, top, onDone, onNext, nextLabel = 'Nex
   const arrows: Arrow[] =
     phase === 'wrong' && wrong && home ? [{ uci: wrong.uci, tone: 'bad' }, { uci: entry.uci, tone: 'good' }] : []
 
+  if (away) return null
   return (
     <div className="split">
       <div className="stage">
@@ -96,33 +99,33 @@ export function PositionCard({ item, game, top, onDone, onNext, nextLabel = 'Nex
         <WalkBar walk={walk} play={phase === 'wrong' ? 'Show why' : phase === 'done' && line.length > 1 ? "What's next" : undefined}>
           {phase === 'ask' && home && `${color === 'w' ? 'White' : 'Black'} to move`}
           {phase === 'checking' && 'Checking…'}
+          {phase === 'wrong' && home && <span className="todo">Play <strong>{entry.san}</strong></span>}
         </WalkBar>
       </div>
       <section className="panel drill">
         {(phase === 'ask' || phase === 'checking') && (
           <>
-            <h2>{correction.opening}</h2>
+            <OpeningName name={correction.opening} />
             {note ? <p>{note}</p> : <p className="muted small">{top}</p>}
-            <div className="row"><button disabled={phase === 'checking'} onClick={show}>Show me</button></div>
+            <div className="row"><button disabled={phase === 'checking'} onClick={show}>Show answer</button></div>
           </>
         )}
         {phase === 'wrong' && wrong && (
           <>
             <p className="verdict bad"><strong>{play(key, wrong.uci)?.san}</strong> <span>−{Math.round(wrong.loss)}% win chance</span></p>
             <Why why={why} walk={walk} />
-            <p className="todo">Now play <strong>{entry.san}</strong></p>
           </>
         )}
         {phase === 'done' && (
           <>
             <p className="verdict good"><strong>{entry.san}</strong> <span>{missed ? 'Coming back soon' : 'Correct'}</span></p>
-            <LineMoves walk={walk} />
             <div className="row">
               <button className="primary" onClick={onNext}>{nextLabel}</button>
               {Math.floor(ply / 2) + 1 < lineMoves && (
                 <button onClick={() => playOn({ color, sans: [...lead, entry.san] })}>Play on</button>
               )}
             </div>
+            <LineMoves walk={walk} />
           </>
         )}
         <More>

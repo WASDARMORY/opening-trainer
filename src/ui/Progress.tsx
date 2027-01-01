@@ -49,8 +49,8 @@ export function Progress() {
           <div className="tiles">
             <Tile label="Games with a mistake" value={pct(recent.mistakeRate)}
               note={`Last ${plural(recent.games, 'game')}${compare ? ` · was ${pct(before.mistakeRate)}` : ''}`} />
-            <Tile label="Good moves at the start" value={recent.cleanMoves.toFixed(1)}
-              note={`Average of ${moves}${compare ? ` · was ${before.cleanMoves.toFixed(1)}` : ''}`} />
+            <Tile label="Good opening moves" value={`${recent.cleanMoves.toFixed(1)} of ${moves}`}
+              note={`Before the first mistake${compare ? ` · was ${before.cleanMoves.toFixed(1)}` : ''}`} />
             <Tile label="Drills that paid off" value={tests ? `${real.right} of ${tests}` : 'None yet'}
               note="Played right in real games" />
             <Tile label="Drills this week" value={String(drills.length)}

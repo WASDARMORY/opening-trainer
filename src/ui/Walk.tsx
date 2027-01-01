@@ -70,8 +70,8 @@ export function WalkBar({ walk, play: label, children }: { walk: Walk; play?: st
           <Icon name={playing ? 'pause' : 'play'} /> {playing ? 'Pause' : label}
         </button>
       )}
-      {(label || at !== home) && (
-        <IconButton icon="reset" label="Reset to the position" className={at === home ? '' : 'lit'} disabled={at === home} onClick={() => walk.go(home)} />
+      {at !== home && (
+        <IconButton icon="reset" label="Reset to the position" className="lit" onClick={() => walk.go(home)} />
       )}
       <span className="prompt" aria-live="polite">{children}</span>
       <IconButton icon="back" label="Back" disabled={at === 0} onClick={() => walk.go(at - 1)} />

@@ -7,7 +7,7 @@ import type { Color } from '../core/types'
 import { store, useStore } from '../services/store'
 import type { Spot } from './App'
 import { Board } from './Board'
-import { More, OddsTable } from './parts'
+import { More, OddsTable, OpeningName } from './parts'
 import { MoreWhy, useWalk, useWhy, WalkBar, Why } from './Walk'
 
 interface Line {
@@ -31,7 +31,7 @@ function fresh(color: Color, sans: string[] = []): Line {
 const THINK = 450
 
 /** A whole opening against realistic replies, from the start or from a given position. */
-export function LineDrill({ from, leave }: { from: Spot | null; leave: () => void }) {
+export function LineDrill({ from, back }: { from: Spot | null; back: () => void }) {
   const s = useStore()
   const d = s.settings.drill
   const [line, setLine] = useState<Line>(() => (from ? fresh(from.color, from.sans) : fresh('w')))
@@ -137,7 +137,7 @@ export function LineDrill({ from, leave }: { from: Spot | null; leave: () => voi
           evalAt={!d.evalBar ? null : wrong && live ? (play(key, wrong.uci)?.key ?? key) : walk.keys[walk.at]}
           onMove={yours && !over && !checking && live ? (u) => void move(u) : undefined} />
         <WalkBar walk={walk} play={wrong ? 'Show why' : undefined}>
-          {wrong || !live ? '' : over ? '' : checking ? 'Checking…' : !yours ? 'Opponent to move…' : ply < 2 ? `You are ${side}` : 'Your move'}
+          {!live ? '' : wrong ? <span className="todo">Play <strong>{right}</strong></span> : over ? '' : checking ? 'Checking…' : !yours ? 'Opponent to move…' : ply < 2 ? `You are ${side}` : 'Your move'}
         </WalkBar>
       </div>
       <section className="panel drill">
@@ -147,11 +147,10 @@ export function LineDrill({ from, leave }: { from: Spot | null; leave: () => voi
           <>
             <p className="verdict bad"><strong>{play(key, wrong.uci)?.san}</strong> <span>−{Math.round(wrong.loss)}% win chance</span></p>
             <Why why={why} walk={walk} />
-            <p className="todo">Now play <strong>{right}</strong></p>
           </>
         ) : (
           <div>
-            <h2>{ply ? nameOpening(line.keys).opening : 'Play your first move'}</h2>
+            <OpeningName name={ply ? nameOpening(line.keys).opening : 'Play your first move'} />
             <p className="muted small">
               {[note, reply && !reply.odds.length && 'Stockfish is replying', `${score.right} right, ${score.wrong} wrong`].filter(Boolean).join(' · ')}
             </p>
@@ -159,8 +158,8 @@ export function LineDrill({ from, leave }: { from: Spot | null; leave: () => voi
         )}
         {!wrong && (
           <div className="row">
-            <button className={over ? 'primary' : ''} onClick={start}>{over && !from ? 'New line' : 'Restart'}</button>
-            {from && <button onClick={leave}>From move 1</button>}
+            {over && from && <button className="primary" onClick={back}>Back to drill</button>}
+            <button className={over && !from ? 'primary' : ''} onClick={start}>{over && !from ? 'New line' : 'Restart'}</button>
           </div>
         )}
         {ply > 0 && (

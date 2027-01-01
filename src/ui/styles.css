@@ -141,7 +141,6 @@ th.num { white-space: nowrap; }
 .bar-row > * { min-width: 0; }
 .crumb { display: inline-flex; align-items: center; gap: 4px; padding-left: 8px; }
 .reason { font-size: 1.05rem; }
-.todo { font-weight: 500; }
 .todo strong { color: var(--good); font-size: 1.1rem; }
 .line-moves { display: flex; flex-wrap: wrap; margin: -4px -6px; }
 .line-moves button { min-height: 36px; padding: 4px 6px; border: 0; background: none; color: var(--muted); font-variant-numeric: tabular-nums; }

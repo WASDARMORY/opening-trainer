@@ -1,5 +1,5 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
-import type { Color } from '../core/types'
+import type { Color, Game } from '../core/types'
 import { store, useStore } from '../services/store'
 import { updates } from '../services/updates'
 import { Drill, type Mode } from './Drill'
@@ -34,6 +34,8 @@ export function App() {
   const [mode, setMode] = useState<Mode>('review')
   const [broken, setBroken] = useState(false)
   const [spot, setSpot] = useState<Spot>({ color: 'w', sans: [] })
+  /** A mistake opened from the list of games. */
+  const [seen, setSeen] = useState('')
 
   useEffect(() => {
     void store
@@ -63,11 +65,19 @@ export function App() {
   const go = (next: Tab) => {
     setTab(next)
     setMode('review')
+    setSeen('')
     scrollTo({ top: 0 })
   }
   const open = (next: Spot) => {
     setSpot(next)
     go('Repertoire')
+  }
+  const see = (game: Game) => {
+    const item = s.items().find((i) => i.correction.mistakes.some((m) => m.games.some((g) => g.id === game.id)))
+    // A move you have since made your own is no longer in the list of mistakes.
+    if (!item) return open({ color: game.color, sans: game.sans.slice(0, game.analysis!.mistake!.ply) })
+    go('Mistakes')
+    setSeen(item.entry.id)
   }
 
   return (
@@ -107,10 +117,10 @@ export function App() {
       <main className="page">
         {tab === 'Home' && <Home go={go} drill={(m) => { go('Drill'); setMode(m) }} />}
         {tab === 'Drill' && <Drill start={mode} goToGames={() => go('Games')} />}
-        {tab === 'Mistakes' && <Mistakes open={open} />}
+        {tab === 'Mistakes' && <Mistakes key={seen} start={seen} back={() => go('Games')} open={open} />}
         {tab === 'Repertoire' && <Repertoire key={spot.color + spot.sans.join()} start={spot} />}
         {tab === 'Progress' && <Progress />}
-        {tab === 'Games' && <Games open={open} />}
+        {tab === 'Games' && <Games see={see} />}
         {tab === 'Settings' && <SettingsView />}
       </main>
     </>

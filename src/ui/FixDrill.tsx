@@ -21,7 +21,7 @@ const live = (session: Session, ids: Set<string>): Session => ({
 
 type Scope = 'new' | '10' | '25'
 
-export function FixDrill({ playOn }: { playOn: (spot: Spot) => void }) {
+export function FixDrill({ playOn, away }: { playOn: (spot: Spot) => void; away: boolean }) {
   const s = useStore()
   const fresh = useNewGames()
   const [picked, setPicked] = useState<Scope | null>(null)
@@ -59,7 +59,7 @@ export function FixDrill({ playOn }: { playOn: (spot: Spot) => void }) {
       setFirst(true)
     }
     return (
-      <PositionCard key={run.round} item={item} game={spot.games[0]} playOn={playOn}
+      <PositionCard key={run.round} item={item} game={spot.games[0]} playOn={playOn} away={away}
         top={`${run.fixed} of ${total} fixed · vs ${spot.games[0].opponent}`}
         onDone={setFirst} onNext={advance}
         nextLabel={run.queue.length === 1 && first ? 'Finish' : 'Next'} />

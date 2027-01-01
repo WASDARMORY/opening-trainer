@@ -99,13 +99,23 @@ try {
   // Import and analysis
   await page.goto(server.resolvedUrls.local[0])
   await page.getByRole('heading', { name: 'Main menu' }).waitFor()
-  await page.getByRole('button', { name: 'Import games' }).click()
+  check((await page.locator('.home .tile-button').count()) === 0, 'a first visit asks for games, with nothing else in the way')
   await page.getByLabel('Chess.com username').fill('tester')
   await page.getByRole('button', { name: 'Import games' }).click()
+  await page.getByRole('button', { name: /^Play the line/ }).waitFor()
+  await tab('Games')
   await page.getByRole('heading', { name: '12 games' }).waitFor()
   await page.getByRole('status').waitFor({ state: 'detached', timeout: 90_000 })
   check((await page.getByText('Not checked').count()) === 0, 'imports 12 standard games, skips the variant, checks them all')
   await shot('games')
+  await page.getByRole('button', { name: 'First mistake: 2... f6' }).first().click()
+  await page.getByText('win chance').first().waitFor()
+  await page.locator('.reason').waitFor()
+  check(await page.locator('.verdict.bad', { hasText: 'f6' }).isVisible(), 'a mistake in the list of games opens its explanation')
+  if (phone) {
+    await page.getByRole('button', { name: 'Games', exact: true }).first().click()
+    await page.getByRole('heading', { name: '12 games' }).waitFor()
+  }
 
   check(asked.masters > 0 && asked.lichess === 0, 'without a token, looks up master games only')
 
@@ -144,6 +154,10 @@ try {
   check((await marks('f6')).includes('--sq-picked') && (await marks('g8')).includes('radial-gradient') && !(await marks('a3')).includes('radial-gradient'),
     `${phone ? 'an unsteady tap' : 'a click'} marks the piece and where it can go`)
   await shot('picked')
+  if (phone) {
+    const [show, tabs] = [await page.getByRole('button', { name: 'Show answer' }).boundingBox(), await page.locator('.top').boundingBox()]
+    check(show.y + show.height <= tabs.y, 'Show answer is in reach without scrolling')
+  }
   await (phone ? square('d5').tap() : square('d5').click())
   await page.getByText('win chance').waitFor()
   await page.waitForFunction((was) => Number(/(\d+)%/.exec(document.querySelector('.eval')?.ariaLabel ?? '')?.[1]) >= was + 4, before)
@@ -200,7 +214,10 @@ try {
   await page.getByText('Reached move 6').waitFor({ timeout: 20_000 })
   check(true, 'practice lines stop at move 6')
   await shot('play-on')
-  await page.getByRole('button', { name: 'Review', exact: true }).click()
+  await page.getByRole('button', { name: 'Back to drill' }).click()
+  await page.getByText('Coming back soon').waitFor()
+  await page.getByRole('button', { name: 'Next', exact: true }).waitFor()
+  check(true, 'playing on comes back to the drill where you left it')
 
   // Settings that change the weighting
   const own = page.getByRole('switch', { name: 'My games' })
@@ -328,7 +345,7 @@ try {
   await start.click()
   const answers = {}
   for (let i = 0; i < count; i++) {
-    await page.getByRole('button', { name: 'Show me' }).click()
+    await page.getByRole('button', { name: 'Show answer' }).click()
     const [text, san] = /^(.*) (\S+)$/s.exec(await solve()).slice(1)
     answers[text] = san
     await page.getByRole('button', { name: 'Next', exact: true }).click()

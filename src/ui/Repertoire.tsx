@@ -6,7 +6,7 @@ import { store, useStore } from '../services/store'
 import type { Spot } from './App'
 import { Board } from './Board'
 import { IconButton } from './Icon'
-import { Choice, OddsTable, pct, Switch } from './parts'
+import { Choice, OddsTable, OpeningName, pct, Switch } from './parts'
 import { useWalk, WalkBar } from './Walk'
 
 export function Repertoire({ start }: { start: Spot }) {
@@ -110,7 +110,7 @@ export function Repertoire({ start }: { start: Spot }) {
         </div>
         <section className="panel">
           <div>
-            <h2>{at ? nameOpening(keys.slice(0, at + 1)).opening : 'Starting position'}</h2>
+            <OpeningName name={at ? nameOpening(keys.slice(0, at + 1)).opening : 'Starting position'} />
             <p className="muted small">In {pct(Math.min(1, s.reach(color).get(key) ?? 0))} of your {color === 'w' ? 'White' : 'Black'} games</p>
           </div>
           {warning && <p className="notice">{warning}</p>}

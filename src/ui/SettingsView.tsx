@@ -2,7 +2,7 @@ import { useState } from 'react'
 import type { TimeClass } from '../core/types'
 import { useStore } from '../services/store'
 import { checkForUpdate } from '../services/updates'
-import { Switch } from './parts'
+import { More, Switch } from './parts'
 
 const CLASSES: TimeClass[] = ['bullet', 'blitz', 'rapid', 'daily']
 
@@ -54,7 +54,7 @@ export function SettingsView() {
       <section className="panel">
         <h2>Which games count</h2>
         <div className="row">
-          <NumberField label="Months to import" min={1} max={120} value={c.months} set={(months) => void s.saveSettings({ months })} />
+          <NumberField label="Months of games" min={1} max={120} value={c.months} set={(months) => void s.saveSettings({ months })} />
           <NumberField label="Most games to use" hint="Newest first" min={10} max={5000} value={c.maxGames} set={(maxGames) => void s.saveSettings({ maxGames })} />
         </div>
         {CLASSES.map((t) => (
@@ -67,14 +67,16 @@ export function SettingsView() {
       <section className="panel">
         <h2>What counts as a mistake</h2>
         <label className="field">
-          Drop in win chance: {c.threshold}%
+          A move that costs {c.threshold}% win chance or more
           <input type="range" min={3} max={15} value={c.threshold} onChange={(e) => void s.saveSettings({ threshold: Number(e.target.value) })} />
-          <small>5 is a little over half a pawn. Lower is stricter.</small>
+          <small>Lower finds smaller mistakes, higher only the big ones.</small>
         </label>
         <div className="row">
           <NumberField label="Opening length, in moves" min={4} max={20} value={c.openingMoves} set={(openingMoves) => void s.saveSettings({ openingMoves })} />
-          <NumberField label="Stockfish depth" hint="Deeper is slower" min={12} max={24} value={c.deepDepth} set={(deepDepth) => void s.saveSettings({ deepDepth })} />
         </div>
+        <More label="Advanced">
+          <NumberField label="Stockfish depth" hint="Deeper is slower" min={12} max={24} value={c.deepDepth} set={(deepDepth) => void s.saveSettings({ deepDepth })} />
+        </More>
         {s.pending > 0 && !s.working && (
           <p className="notice">
             <span>{s.pending} games to check with these settings</span>

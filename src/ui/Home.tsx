@@ -4,18 +4,20 @@ import type { Tab } from './App'
 import type { Mode } from './Drill'
 import { useNewGames } from './FixDrill'
 import { Icon, IconButton, type IconName } from './Icon'
-import { plural } from './parts'
+import { ImportForm } from './ImportForm'
+import { plural, when } from './parts'
 
 /** The first screen: what's waiting in each drill, and the way to everything else. */
 export function Home({ go, drill }: { go: (tab: Tab) => void; drill: (mode: Mode) => void }) {
   const s = useStore()
   const fresh = useNewGames().positions.length
   const items = s.items()
-  const due = items.filter((i) => inScope(i, s.settings.drill) && i.entry.card.due <= Date.now()).length
+  const dates = items.filter((i) => inScope(i, s.settings.drill)).map((i) => i.entry.card.due)
+  const due = dates.filter((t) => t <= Date.now()).length
 
   const drills: { mode: Mode; icon: IconName; name: string; note: string; ready: boolean }[] = [
     { mode: 'fix', icon: 'reset', name: 'Last games', note: fresh ? `${plural(fresh, 'new mistake')} to fix` : 'Fix your latest mistakes', ready: fresh > 0 },
-    { mode: 'review', icon: 'Drill', name: 'Review', note: due ? `${due} due today` : 'Nothing due today', ready: due > 0 },
+    { mode: 'review', icon: 'Drill', name: 'Review', note: due ? `${due} due today` : dates.length ? `Next one ${when(Math.min(...dates))}` : 'Your mistakes, spaced out over time', ready: due > 0 },
     { mode: 'line', icon: 'play', name: 'Play the line', note: 'Practice against likely replies', ready: true },
   ]
   // One drill stands out: the first with something to do.
@@ -44,12 +46,12 @@ export function Home({ go, drill }: { go: (tab: Tab) => void; drill: (mode: Mode
           ))}
         </div>
       ) : (
-        <section className="panel">
-          <p>Import your Chess.com games to get started.</p>
-          <button className="primary" onClick={() => go('Games')}>Import games</button>
-        </section>
+        <>
+          <p>Finds the opening mistakes in your own games, then drills you until they stop.</p>
+          <ImportForm />
+        </>
       )}
-      <div className="menu grid">
+      {s.games.size > 0 && <div className="menu grid">
         {places.map(([tab, count]) => (
           <button key={tab} className="tile-button" onClick={() => go(tab)}>
             <Icon name={tab} />
@@ -57,7 +59,7 @@ export function Home({ go, drill }: { go: (tab: Tab) => void; drill: (mode: Mode
             {count && <span className="muted small">{count}</span>}
           </button>
         ))}
-      </div>
+      </div>}
     </div>
   )
 }

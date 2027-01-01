@@ -9,12 +9,19 @@ import { Icon } from './Icon'
 import { Choice, Empty, More, pct, plural, SOURCE, StatusTag, usePhone } from './parts'
 import { LineMoves, MoreWhy, ownLine, useWalk, useWhy, WalkBar, Why } from './Walk'
 
-export function Mistakes({ open }: { open: (spot: Spot) => void }) {
+interface Props {
+  /** A position to open at once, for someone coming from the list of games. */
+  start: string
+  back: () => void
+  open: (spot: Spot) => void
+}
+
+export function Mistakes({ start, back, open }: Props) {
   const s = useStore()
   const [color, setColor] = useState<Color | 'both'>('both')
   const [family, setFamily] = useState('')
   const phone = usePhone()
-  const [picked, setPicked] = useState<string | null>(null)
+  const [picked, setPicked] = useState<string | null>(start || null)
   const all = s.items().filter((i) => color === 'both' || i.entry.color === color)
   const families = [...new Set(all.map((i) => familyOf(i.correction.opening)))].sort()
   const items = all.filter((i) => !family || familyOf(i.correction.opening) === family)
@@ -31,7 +38,7 @@ export function Mistakes({ open }: { open: (spot: Spot) => void }) {
   if (phone && item)
     return (
       <>
-        <div className="bar-row"><button className="crumb" onClick={() => setPicked(null)}><Icon name="back" /> All mistakes</button></div>
+        <div className="bar-row"><button className="crumb" onClick={start ? back : () => setPicked(null)}><Icon name="back" /> {start ? 'Games' : 'All mistakes'}</button></div>
         <Detail key={item.entry.id} item={item} open={open} />
       </>
     )
@@ -53,9 +60,9 @@ export function Mistakes({ open }: { open: (spot: Spot) => void }) {
                 <span className="fix">
                   <s>{numbered([i.correction.mistakes[0].mistake.san], i.correction.ply)}</s>
                   <strong>{i.entry.san}</strong>
-                  <StatusTag status={i.status} />
+                  {i.status !== 'new' && <StatusTag status={i.status} />}
                 </span>
-                <span className="muted small">{i.correction.opening}</span>
+                <span className="muted small opening">{i.correction.opening}</span>
                 <span className="small">{plural(i.times, 'game')} · −{Math.round(i.cost)}% win chance</span>
               </button>
             </li>

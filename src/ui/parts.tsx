@@ -12,6 +12,11 @@ const watch = (f: () => void) => {
 export const usePhone = () => useSyncExternalStore(watch, () => narrow.matches)
 
 export const plural = (n: number, noun: string) => `${n} ${noun}${n === 1 ? '' : 's'}`
+/** How far off a later day is. */
+export const when = (time: number) => {
+  const days = Math.round((new Date(time).setHours(0, 0, 0, 0) - new Date().setHours(0, 0, 0, 0)) / 86_400_000)
+  return days < 1 ? 'later today' : days === 1 ? 'tomorrow' : `in ${days} days`
+}
 export const points = (n: number) => plural(Math.max(1, Math.round(n)), 'point')
 
 export const pct = (x: number) => {
@@ -78,6 +83,17 @@ export function OddsTable({ odds, played, onPick }: { odds: Odds[]; played?: str
         ))}
       </tbody>
     </table>
+  )
+}
+
+/** The opening as a heading, with the variation in small print below it. */
+export function OpeningName({ name }: { name: string }) {
+  const [family, ...rest] = name.split(': ')
+  return (
+    <div>
+      <h2>{family}</h2>
+      {rest.length > 0 && <p className="muted small opening" title={name}>{rest.join(': ')}</p>}
+    </div>
   )
 }
 

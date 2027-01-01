@@ -4,9 +4,9 @@ import { store, useStore } from '../services/store'
 import type { Spot } from './App'
 import { DrillPanel } from './DrillPanel'
 import { FixDrill, useNewGames } from './FixDrill'
-import { IconButton } from './Icon'
+import { Icon, IconButton } from './Icon'
 import { LineDrill } from './LineDrill'
-import { Choice, Empty } from './parts'
+import { Choice, Empty, plural, when } from './parts'
 import { PositionCard } from './PositionCard'
 import { Sheet } from './Sheet'
 
@@ -29,33 +29,44 @@ export function Drill({ start, goToGames }: { start: Mode; goToGames: () => void
 
   const playOn = (spot: Spot) => {
     setFrom(spot)
-    setMode('line')
     scrollTo({ top: 0 })
   }
+  const back = () => {
+    setFrom(null)
+    scrollTo({ top: 0 })
+  }
+  const panel = from ? 'line' : mode
   return (
     <>
       <div className="bar-row">
-        <Choice label="Drill mode" value={mode} set={(m) => { setFrom(null); setMode(m) }}
-          options={[['fix', fresh ? `Last games (${fresh})` : 'Last games'], ['review', 'Review'], ['line', 'Play the line']]} />
-        {mode !== 'fix' && <IconButton icon="options" label="Drill options" onClick={() => setOptions(true)} />}
+        {from ? (
+          <button className="crumb" onClick={back}><Icon name="back" /> {mode === 'fix' ? 'Last games' : 'Review'}</button>
+        ) : (
+          <Choice label="Drill mode" value={mode} set={setMode}
+            options={[['fix', fresh ? `Last games (${fresh})` : 'Last games'], ['review', 'Review'], ['line', 'Play the line']]} />
+        )}
+        {panel !== 'fix' && <IconButton icon="options" label="Drill options" onClick={() => setOptions(true)} />}
       </div>
-      {mode === 'fix' && <FixDrill playOn={playOn} />}
-      {mode === 'review' && <ReviewDrill playOn={playOn} />}
-      {mode === 'line' && <LineDrill key={from ? from.color + from.sans.join() : 'start'} from={from} leave={() => setFrom(null)} />}
-      {options && mode !== 'fix' && (
-        <Sheet title="Drill options" close={() => setOptions(false)}><DrillPanel mode={mode} /></Sheet>
+      {/* The drill you left to play on waits where it was. */}
+      {mode === 'fix' && <FixDrill playOn={playOn} away={!!from} />}
+      {mode === 'review' && <ReviewDrill playOn={playOn} away={!!from} />}
+      {panel === 'line' && <LineDrill key={from ? from.color + from.sans.join() : 'start'} from={from} back={back} />}
+      {options && panel !== 'fix' && (
+        <Sheet title="Drill options" close={() => setOptions(false)}><DrillPanel mode={panel} /></Sheet>
       )}
     </>
   )
 }
 
 /** Positions from all your games, picked at random by weight. */
-function ReviewDrill({ playOn }: { playOn: (spot: Spot) => void }) {
+function ReviewDrill({ playOn, away }: { playOn: (spot: Spot) => void; away: boolean }) {
   const s = useStore()
   const d = s.settings.drill
   const scoped = s.items().filter((i) => inScope(i, d))
   const due = scoped.filter((i) => i.entry.card.due <= Date.now())
-  const pool = d.dueOnly ? due : scoped
+  /** Carrying on past what is due, for this visit only. */
+  const [ahead, setAhead] = useState(false)
+  const pool = d.dueOnly && !ahead ? due : scoped
   const [current, setCurrent] = useState<{ item: Item; round: number } | null>(null)
   const [busy, setBusy] = useState(false)
 
@@ -79,11 +90,11 @@ function ReviewDrill({ playOn }: { playOn: (spot: Spot) => void }) {
 
   if (!current)
     return (
-      <Empty title={scoped.length ? 'Done for today' : 'No positions match'}>
+      <Empty title={scoped.length ? 'Done for now' : 'No positions match'}>
         {scoped.length ? (
           <>
-            <p>All {scoped.length} positions are scheduled for later.</p>
-            <button className="primary" onClick={() => void s.saveDrill({ dueOnly: false })}>Practice ahead</button>
+            <p>{plural(scoped.length, 'position')} scheduled. Next one {when(Math.min(...scoped.map((i) => i.entry.card.due)))}.</p>
+            <button className="primary" onClick={() => setAhead(true)}>Practice ahead</button>
           </>
         ) : (
           <p>Change the color or opening in the options, or import more games.</p>
@@ -92,7 +103,7 @@ function ReviewDrill({ playOn }: { playOn: (spot: Spot) => void }) {
     )
 
   return (
-    <PositionCard key={current.round} item={current.item} playOn={playOn}
+    <PositionCard key={current.round} item={current.item} playOn={playOn} away={away}
       top={`${due.length} due today`}
       onDone={() => setBusy(true)}
       onNext={() => next(pool, id)} />
