@@ -152,7 +152,7 @@ export function useWhy(m: Mistaken | null): { why: Explanation | null; moves: st
 export function Why({ why, walk }: { why: Explanation | null; walk: Walk }) {
   return (
     <>
-      <p className="reason">{!why ? <span className="muted">Working out why…</span> : (why.facts[0] ?? 'No single tactic. Play the line to see.')}</p>
+      <p className="reason">{!why ? <span className="muted">Working out why…</span> : (why.facts[0] ?? 'No single tactic. Tap Show why.')}</p>
       <LineMoves walk={walk} />
     </>
   )

@@ -106,3 +106,6 @@ export const More = ({ label = 'Details', children }: { label?: string; children
 export const Empty = ({ title, done, children }: { title: string; done?: boolean; children: ReactNode }) => (
   <section className="empty panel"><Scene done={done} /><h2>{title}</h2>{children}</section>
 )
+
+/** Puts the keyboard on what comes next, so Enter is enough to carry on. */
+export const focus = (e: HTMLElement | null) => e?.focus({ preventScroll: true })

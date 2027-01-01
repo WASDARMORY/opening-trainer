@@ -425,8 +425,11 @@ try {
     chess.loadPgn(text)
     const m = chess.move(answers[text])
     await move(m.from, m.to)
-    await page.getByRole('button', { name: i === count - 1 ? 'Finish' : 'Next', exact: true }).click()
+    const next = page.getByRole('button', { name: i === count - 1 ? 'Finish' : 'Next', exact: true })
+    await next.waitFor()
+    await (phone ? next.click() : page.keyboard.press('Enter'))
   }
+  if (!phone) check(true, 'Enter goes on to the next position')
   await page.getByRole('heading', { name: `All ${count} fixed` }).waitFor()
   check(true, `finishes once all ${count} are right`)
   await later('1. e4 e5 2. Nf3 f6 3. Nxe5 fxe5 4. Qh5+ g6')

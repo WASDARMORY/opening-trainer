@@ -7,7 +7,7 @@ import type { Color } from '../core/types'
 import { store, useStore } from '../services/store'
 import type { Spot } from './App'
 import { Board } from './Board'
-import { More, OddsTable, OpeningName } from './parts'
+import { focus, More, OddsTable, OpeningName } from './parts'
 import { MoreWhy, useWalk, useWhy, WalkBar, Why } from './Walk'
 
 interface Line {
@@ -179,7 +179,7 @@ export function LineDrill({ from, back }: { from: Spot | null; back: () => void 
         )}
         {!wrong && (over || ply > 0) && (
           <div className="row">
-            {over && from && <button className="primary" onClick={back}>Back to drill</button>}
+            {over && from && <button className="primary" ref={focus} onClick={back}>Back to drill</button>}
             <button className={over && !from ? 'primary' : ''} onClick={start}>{over && !from ? 'New line' : 'Restart'}</button>
           </div>
         )}

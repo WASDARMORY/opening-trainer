@@ -7,7 +7,7 @@ import type { Game } from '../core/types'
 import { useStore } from '../services/store'
 import type { Spot } from './App'
 import { Board, type Arrow } from './Board'
-import { More, OpeningName, pct, plural, points, SOURCE, StatusTag } from './parts'
+import { focus, More, OpeningName, pct, plural, points, SOURCE, StatusTag } from './parts'
 import { LineMoves, MoreWhy, ownLine, useWalk, useWhy, WalkBar, Why } from './Walk'
 
 type Phase = 'ask' | 'checking' | 'wrong' | 'done'
@@ -128,7 +128,7 @@ export function PositionCard({ item, game, top, steps, onDone, onNext, nextLabel
         {phase === 'done' && (
           <>
             <div className="row">
-              <button className="primary" onClick={onNext}>{nextLabel}</button>
+              <button className="primary" ref={focus} onClick={onNext}>{nextLabel}</button>
               {Math.floor(ply / 2) + 1 < lineMoves && (
                 <button onClick={() => playOn({ color, sans: [...lead, entry.san] })}>Play on</button>
               )}
