@@ -8,7 +8,8 @@ import type { Spot } from './App'
 import { useLayer } from './back'
 import { Board } from './Board'
 import { Icon } from './Icon'
-import { Choice, Empty, More, pct, plural, SOURCE, StatusTag, usePhone } from './parts'
+import { NothingYet } from './NothingYet'
+import { Choice, More, pct, plural, SOURCE, StatusTag, usePhone } from './parts'
 import { LineMoves, MoreWhy, ownLine, useWalk, useWhy, WalkBar, Why } from './Walk'
 
 interface Props {
@@ -16,11 +17,12 @@ interface Props {
   start: string
   /** An opening to show only the mistakes of. */
   only: { color: Color; family: string } | null
+  importGames: () => void
   back: () => void
   open: (spot: Spot) => void
 }
 
-export function Mistakes({ start, only, back, open }: Props) {
+export function Mistakes({ start, only, importGames, back, open }: Props) {
   const s = useStore()
   const [color, setColor] = useState<Color | 'both'>(only?.color ?? 'both')
   const [family, setFamily] = useState(only?.family ?? '')
@@ -33,11 +35,7 @@ export function Mistakes({ start, only, back, open }: Props) {
   const item = items.find((i) => i.entry.id === picked) ?? (phone ? undefined : items[0])
 
   if (!s.items().length)
-    return (
-      <Empty title="No mistakes yet">
-        <p>{s.games.size ? 'Your games are still being checked, or your openings are holding up.' : 'Import your games to find them.'}</p>
-      </Empty>
-    )
+    return <NothingYet importGames={importGames} />
 
   const pick = (id: string) => {
     if (phone) layer.enter()

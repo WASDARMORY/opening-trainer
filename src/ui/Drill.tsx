@@ -7,13 +7,14 @@ import { DrillPanel } from './DrillPanel'
 import { FixDrill, useNewGames } from './FixDrill'
 import { Icon, IconButton } from './Icon'
 import { LineDrill } from './LineDrill'
+import { NothingYet } from './NothingYet'
 import { Choice, Empty, when } from './parts'
 import { PositionCard } from './PositionCard'
 import { Sheet } from './Sheet'
 
 export type Mode = 'fix' | 'review' | 'line'
 
-export function Drill({ start, goToGames }: { start: Mode; goToGames: () => void }) {
+export function Drill({ start, importGames }: { start: Mode; importGames: () => void }) {
   const s = useStore()
   const [mode, setMode] = useState<Mode>(start)
   const [from, setFrom] = useState<Spot | null>(null)
@@ -22,12 +23,7 @@ export function Drill({ start, goToGames }: { start: Mode; goToGames: () => void
   const layer = useLayer(() => setFrom(null))
 
   if (!s.games.size)
-    return (
-      <Empty title="Nothing to drill yet">
-        <p>Import your games to find the positions you get wrong.</p>
-        <button className="primary" onClick={goToGames}>Import games</button>
-      </Empty>
-    )
+    return <NothingYet importGames={importGames} />
 
   const playOn = (spot: Spot) => {
     layer.enter()
@@ -48,8 +44,8 @@ export function Drill({ start, goToGames }: { start: Mode; goToGames: () => void
         {panel !== 'fix' && <IconButton icon="options" label="Drill options" onClick={() => setOptions(true)} />}
       </div>
       {/* The drill you left to play on waits where it was. */}
-      {mode === 'fix' && <FixDrill playOn={playOn} away={!!from} />}
-      {mode === 'review' && <ReviewDrill playOn={playOn} away={!!from} />}
+      {mode === 'fix' && <FixDrill importGames={importGames} playOn={playOn} away={!!from} />}
+      {mode === 'review' && <ReviewDrill importGames={importGames} playOn={playOn} away={!!from} />}
       {panel === 'line' && <LineDrill key={from ? from.color + from.sans.join() : 'start'} from={from} back={back} />}
       {options && panel !== 'fix' && (
         <Sheet title="Drill options" close={() => setOptions(false)}><DrillPanel mode={panel} /></Sheet>
@@ -59,7 +55,7 @@ export function Drill({ start, goToGames }: { start: Mode; goToGames: () => void
 }
 
 /** Positions from all your games, picked at random by weight. */
-function ReviewDrill({ playOn, away }: { playOn: (spot: Spot) => void; away: boolean }) {
+function ReviewDrill({ importGames, playOn, away }: { importGames: () => void; playOn: (spot: Spot) => void; away: boolean }) {
   const s = useStore()
   const d = s.settings.drill
   const scoped = s.items().filter((i) => inScope(i, d))
@@ -89,6 +85,7 @@ function ReviewDrill({ playOn, away }: { playOn: (spot: Spot) => void; away: boo
     if (!answered && !fits && (current || pool.length)) next(pool)
   }, [answered, fits, current, pool, next])
 
+  if (!s.items().length) return <NothingYet importGames={importGames} />
   if (!current)
     return (
       <Empty title={scoped.length ? 'Done for today' : 'No positions match'} done={scoped.length > 0}>

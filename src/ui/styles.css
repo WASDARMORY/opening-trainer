@@ -147,6 +147,7 @@ th:last-child, td:last-child { padding-right: 0; }
 .progress progress { flex: 1; min-width: 120px; accent-color: var(--accent); }
 .notice { background: var(--warn-bg); border-radius: 10px; padding: 10px 14px; }
 .notice.bad { background: var(--bad-bg); color: var(--ink); border-radius: 0; padding-inline: 20px; }
+.notice > span { flex: 1 1 auto; }
 .notice.bad > span { flex: 1; }
 
 .stage { position: relative; display: grid; gap: 8px; justify-items: center; min-width: 0; }
@@ -291,7 +292,8 @@ summary { cursor: pointer; color: var(--accent); padding: 6px 0; }
   .variation { font-weight: 400; display: block; font-size: .875rem; }
   .variation i { display: none; }
   .empty { padding: 24px 16px 20px; }
-  .drill .row button { flex: 1; }
+  .drill .row button, .import button { flex: 1; }
+  .import .field { flex: 1 1 100%; }
   .plot, .chart .axis { touch-action: manipulation; }
   .bar-row .choice { flex: 1; }
   .bar-row .choice button { flex: 1 1 auto; padding: 8px 6px; font-size: .925rem; white-space: nowrap; }

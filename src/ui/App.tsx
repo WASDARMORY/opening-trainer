@@ -134,10 +134,10 @@ export function App() {
       )}
       <main className="page">
         {tab === 'Home' && <Home go={go} drill={(m) => go('Drill', { mode: m })} />}
-        {tab === 'Drill' && <Drill start={mode} goToGames={() => go('Games')} />}
-        {tab === 'Mistakes' && <Mistakes key={seen + (only ? only.color + only.family : '')} start={seen} only={only} back={() => history.back()} open={open} />}
+        {tab === 'Drill' && <Drill start={mode} importGames={() => go('Home')} />}
+        {tab === 'Mistakes' && <Mistakes importGames={() => go('Home')} key={seen + (only ? only.color + only.family : '')} start={seen} only={only} back={() => history.back()} open={open} />}
         {tab === 'Repertoire' && <Repertoire key={spot.color + spot.sans.join()} start={spot} />}
-        {tab === 'Progress' && <Progress see={(color, family) => go('Mistakes', { only: { color, family } })} />}
+        {tab === 'Progress' && <Progress importGames={() => go('Home')} see={(color, family) => go('Mistakes', { only: { color, family } })} />}
         {tab === 'Games' && <Games see={see} />}
         {tab === 'Settings' && <SettingsView />}
       </main>

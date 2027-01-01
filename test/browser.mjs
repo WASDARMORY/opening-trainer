@@ -114,9 +114,18 @@ try {
   await page.goto(server.resolvedUrls.local[0])
   await page.getByRole('heading', { name: 'Opening Trainer', level: 2 }).waitFor()
   check((await page.locator('.home .tile-button').count()) === 0, 'a first visit asks for games, with nothing else in the way')
+  for (const t of ['Drill', 'Mistakes', 'Progress']) {
+    await tab(t)
+    await page.getByRole('button', { name: 'Import games' }).click()
+    await page.getByLabel('Chess.com username').waitFor()
+  }
+  check(true, 'every empty screen leads to importing games')
   await page.getByLabel('Chess.com username').fill('tester')
   await page.getByRole('button', { name: 'Import games' }).click()
   await page.getByRole('button', { name: /^Play the line/ }).waitFor()
+  await page.getByRole('button', { name: /^Review/ }).click()
+  await page.getByRole('heading', { name: 'Checking your games' }).or(page.getByText('Find a better move')).first().waitFor()
+  check((await page.getByText('No positions match').count()) === 0, 'Review waits for the first check, without blaming your options')
   await tab('Games')
   await page.getByRole('heading', { name: '12 games' }).waitFor()
   await page.getByRole('status').waitFor({ state: 'detached', timeout: 90_000 })
@@ -571,20 +580,45 @@ try {
       await first.goto(page.url())
       await first.getByRole('button', { name: 'Import games' }).waitFor()
       check((await first.getByText('Add to Home Screen').count()) === (standalone ? 0 : 1), `the Home Screen note is ${standalone ? 'gone once installed' : 'shown in Safari'}`)
+      await first.getByRole('navigation').getByRole('button', { name: 'Games' }).click()
+      await first.getByLabel('Chess.com username').waitFor()
+      check((await first.getByText('Add to Home Screen').count()) === (standalone ? 0 : 1), 'and the same where Games offers to import')
+      await first.getByRole('navigation').getByRole('button', { name: 'Home' }).click()
       if (!standalone) await first.screenshot({ path: shots && `${shots}/phone-safari.png` })
       await ios.close()
     }
   }
   // Stockfish giving no answers: nothing may be called fine
-  const mute = await browser.newContext({ ...setup, serviceWorkers: 'block' })
-  const silent = await mute.newPage()
-  silent.setDefaultTimeout(12_000)
-  await silent.route('https://api.chess.com/**', (r) =>
-    r.fulfill({ headers, json: r.request().url().endsWith('/archives') ? { archives: [`https://api.chess.com/pub/player/tester/games/${month}`] } : { games } }))
-  await silent.route('https://explorer.lichess.ovh/**', (r) => r.abort())
-  await silent.route('**/engine/*.js', (r) =>
-    r.fulfill({ contentType: 'text/javascript', body: "onmessage = (e) => String(e.data).startsWith('go') && postMessage('bestmove (none)')" }))
-  await silent.goto(page.url())
+  const quiet = async () => {
+    const context = await browser.newContext({ ...setup, serviceWorkers: 'block' })
+    const silent = await context.newPage()
+    silent.setDefaultTimeout(12_000)
+    await silent.route('https://api.chess.com/**', (r) =>
+      r.fulfill({ headers, json: r.request().url().endsWith('/archives') ? { archives: [`https://api.chess.com/pub/player/tester/games/${month}`] } : { games } }))
+    await silent.route('https://explorer.lichess.ovh/**', (r) => r.abort())
+    await silent.route('**/engine/*.js', (r) =>
+      r.fulfill({ contentType: 'text/javascript', body: "onmessage = (e) => String(e.data).startsWith('go') && postMessage('bestmove (none)')" }))
+    await silent.goto(page.url())
+    return silent
+  }
+  const unread = await quiet()
+  await unread.getByLabel('Chess.com username').fill('tester')
+  await unread.getByRole('button', { name: 'Import games' }).click()
+  await unread.getByText(/^\d+ games not checked yet$/).waitFor()
+  check(await unread.getByRole('button', { name: 'Check now' }).isVisible(), 'the main menu offers to finish checking')
+  check((await unread.getByText('Ready once your games are checked').count()) === 2, 'and does not claim there is nothing to review')
+  if (shots) await unread.screenshot({ path: `${shots}/${device}-unchecked-home.png` })
+  for (const t of ['Drill', 'Mistakes', 'Progress']) {
+    await unread.getByRole('navigation').getByRole('button', { name: t }).click()
+    await unread.getByRole('heading', { name: "Your games aren't checked yet" }).waitFor()
+    if (t === 'Drill') await unread.getByRole('button', { name: 'Review', exact: true }).click()
+    await unread.getByRole('button', { name: 'Check now' }).waitFor()
+  }
+  check(true, 'and so do the screens that are waiting for it')
+  if (shots) await unread.screenshot({ path: `${shots}/${device}-unchecked.png` })
+  await unread.context().close()
+
+  const silent = await quiet()
   await silent.getByRole('button', { name: 'Settings' }).click()
   await silent.locator('input[accept="application/json"]').setInputFiles(backup)
   const nav = silent.getByRole('navigation')
@@ -602,7 +636,7 @@ try {
   for (const sq of ['h7', 'h6']) await silent.locator(`[data-square="${sq}"]`).click()
   await silent.getByText("Couldn't check that move").waitFor()
   check((await silent.getByText('is fine too').count()) === 0, 'a move Stockfish never answered for is not called fine')
-  await mute.close()
+  await silent.context().close()
 
   const app = await browser.newContext(setup)
   const offline = await app.newPage()

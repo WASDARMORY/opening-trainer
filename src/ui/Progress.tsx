@@ -3,24 +3,21 @@ import { byOpening, periods, studied, summarize, type Period } from '../core/pro
 import type { Status } from '../core/srs'
 import type { Color } from '../core/types'
 import { useStore } from '../services/store'
-import { Choice, Empty, pct, plural, StatusTag } from './parts'
+import { NothingYet } from './NothingYet'
+import { Choice, pct, plural, StatusTag } from './parts'
 
 const RECENT = 20
 const WEEK = 7 * 86_400_000
 const STATUSES: Status[] = ['known', 'learning', 'new', 'missed', 'forgotten']
 
-export function Progress({ see }: { see: (color: Color, family: string) => void }) {
+export function Progress({ see, importGames }: { see: (color: Color, family: string) => void; importGames: () => void }) {
   const s = useStore()
   const [color, setColor] = useState<Color | 'both'>('both')
   const [all, setAll] = useState(false)
   const moves = s.settings.openingMoves
 
   if (!s.checkedGames.length)
-    return (
-      <Empty title="No progress to show yet">
-        <p>{s.games.size ? 'Your games are still being checked.' : 'Import your games to start tracking.'}</p>
-      </Empty>
-    )
+    return <NothingYet importGames={importGames} />
 
   const fits = (c: Color) => color === 'both' || c === color
   const games = s.checkedGames.filter((g) => fits(g.color))

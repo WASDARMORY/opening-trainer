@@ -4,6 +4,7 @@ import type { Game } from '../core/types'
 import { useStore } from '../services/store'
 import { IconButton } from './Icon'
 import { ImportForm } from './ImportForm'
+import { Unchecked } from './NothingYet'
 import { plural } from './parts'
 
 /** A time for today, a date for anything older. */
@@ -35,12 +36,7 @@ export function Games({ see }: { see: (game: Game) => void }) {
         <ImportForm onStart={() => setEditing(false)} />
       )}
 
-      {s.pending > 0 && !s.working && (
-        <p className="notice">
-          <span>{plural(s.pending, 'game')} not checked yet</span>
-          <button onClick={() => void s.analyze()}>Check now</button>
-        </p>
-      )}
+      <Unchecked />
 
       {games.length > 0 && (
         <>

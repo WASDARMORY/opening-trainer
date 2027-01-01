@@ -3,6 +3,7 @@ import { sessionFor, type Session } from '../core/progress'
 import { numbered } from '../core/position'
 import { useStore } from '../services/store'
 import type { Spot } from './App'
+import { NothingYet } from './NothingYet'
 import { Choice, Empty, plural } from './parts'
 import { PositionCard } from './PositionCard'
 
@@ -21,7 +22,7 @@ const live = (session: Session, ids: Set<string>): Session => ({
 
 type Scope = 'new' | '10' | '25'
 
-export function FixDrill({ playOn, away }: { playOn: (spot: Spot) => void; away: boolean }) {
+export function FixDrill({ importGames, playOn, away }: { importGames: () => void; playOn: (spot: Spot) => void; away: boolean }) {
   const s = useStore()
   const fresh = useNewGames()
   const [picked, setPicked] = useState<Scope | null>(null)
@@ -36,7 +37,7 @@ export function FixDrill({ playOn, away }: { playOn: (spot: Spot) => void; away:
   const [first, setFirst] = useState(true)
 
   if (!s.checkedGames.length)
-    return <Empty title="No checked games yet"><p>Come back once your games have been checked.</p></Empty>
+    return <NothingYet importGames={importGames} />
 
   const start = () =>
     setRun({
