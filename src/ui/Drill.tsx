@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useState } from 'react'
-import { inScope, pickWeighted, reviewWeights, type Item } from '../core/model'
+import { inScope, pickWeighted, reviewWeights, todaysItems, type Item } from '../core/model'
 import { store, useStore } from '../services/store'
 import type { Spot } from './App'
 import { DrillPanel } from './DrillPanel'
 import { FixDrill, useNewGames } from './FixDrill'
 import { Icon, IconButton } from './Icon'
 import { LineDrill } from './LineDrill'
-import { Choice, Empty, plural, when } from './parts'
+import { Choice, Empty, when } from './parts'
 import { PositionCard } from './PositionCard'
 import { Sheet } from './Sheet'
 
@@ -63,7 +63,7 @@ function ReviewDrill({ playOn, away }: { playOn: (spot: Spot) => void; away: boo
   const s = useStore()
   const d = s.settings.drill
   const scoped = s.items().filter((i) => inScope(i, d))
-  const due = scoped.filter((i) => i.entry.card.due <= Date.now())
+  const due = todaysItems(scoped, d.newPerDay, Date.now())
   /** Carrying on past what is due, for this visit only. */
   const [ahead, setAhead] = useState(false)
   const pool = d.dueOnly && !ahead ? due : scoped
@@ -90,11 +90,11 @@ function ReviewDrill({ playOn, away }: { playOn: (spot: Spot) => void; away: boo
 
   if (!current)
     return (
-      <Empty title={scoped.length ? 'Done for now' : 'No positions match'}>
+      <Empty title={scoped.length ? 'Done for today' : 'No positions match'}>
         {scoped.length ? (
           <>
-            <p>{plural(scoped.length, 'position')} scheduled. Next one {when(Math.min(...scoped.map((i) => i.entry.card.due)))}.</p>
-            <button className="primary" onClick={() => setAhead(true)}>Practice ahead</button>
+            <p>{scoped.some((i) => !i.entry.history.length) ? 'New positions tomorrow.' : `Next one ${when(Math.min(...scoped.map((i) => i.entry.card.due)))}.`}</p>
+            <button onClick={() => setAhead(true)}>Keep going</button>
           </>
         ) : (
           <p>Change the color or opening in the options, or import more games.</p>
@@ -104,7 +104,7 @@ function ReviewDrill({ playOn, away }: { playOn: (spot: Spot) => void; away: boo
 
   return (
     <PositionCard key={current.round} item={current.item} playOn={playOn} away={away}
-      top={`${due.length} due today`}
+      top={pool === due ? `${due.length} left today` : 'Extra practice'}
       onDone={() => setBusy(true)}
       onNext={() => next(pool, id)} />
   )

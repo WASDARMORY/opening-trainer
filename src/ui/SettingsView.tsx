@@ -44,6 +44,8 @@ export function SettingsView() {
     try {
       await s.restore(await file.text())
       setMessage('Backup restored.')
+      // Catch up on anything played since.
+      if (s.lastSync) void s.sync()
     } catch (e) {
       setMessage((e as Error).message)
     }

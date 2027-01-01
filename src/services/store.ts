@@ -91,8 +91,16 @@ class Store {
     const values = await d.getAll('public')
     keys.forEach((k, i) => this.publicCache.set(k, values[i]))
     await this.shortenGames()
+    this.reconnect()
     this.ready = true
     this.changed()
+  }
+
+  /** A restored backup brings no record of when its Chess.com games were fetched. */
+  private reconnect() {
+    if (this.lastSync) return
+    const fetched = [...this.games.values()].filter((g) => g.id.startsWith('https://www.chess.com/'))
+    this.lastSync = Math.max(0, ...fetched.map((g) => g.endTime))
   }
 
   /** Keeps results that still hold after the opening length went down. */
@@ -595,6 +603,9 @@ class Store {
     await tx.done
     this.games = new Map(data.games.map((g) => [g.id, g]))
     this.entries = new Map(data.entries.map((e) => [e.id, e]))
+    this.lastSync = 0
+    this.reconnect()
+    await d.put('meta', this.lastSync, 'lastSync')
     await this.saveSettings({ ...upgradeSettings(data.settings), lichessToken: this.settings.lichessToken })
   }
 

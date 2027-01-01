@@ -1,5 +1,6 @@
 // End-to-end check in a real browser, with Chess.com and Lichess replaced by fixtures.
 // Usage: npm run build && node test/browser.mjs <desktop|phone> [screenshot folder]
+import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { Chess } from 'chess.js'
 import { preview } from 'vite'
@@ -390,6 +391,12 @@ try {
   await page.getByText('Added 1 new game (1 usable').waitFor()
   check(true, 'imports a PGN file, taking only your own games')
 
+  await tab('Settings')
+  const [file] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Download backup' }).click()])
+  const backup = { name: 'backup.json', mimeType: 'application/json', buffer: readFileSync(await file.path()) }
+  await tab('Games')
+  await page.getByRole('button', { name: 'Import options' }).click()
+
   // A mistyped username changes nothing, and another player's games can take the place of these
   const user = page.getByLabel('Chess.com username')
   await user.fill('nobody')
@@ -402,6 +409,16 @@ try {
   await page.getByRole('button', { name: 'Replace my games' }).click()
   await page.getByRole('heading', { name: '1 game', exact: true }).waitFor()
   check(true, "switching player replaces the old one's games")
+
+  // A backup brings the games back, and the app fetches what was played since
+  await page.getByRole('status').waitFor({ state: 'detached' })
+  games.push({ ...api('1. e4 e5 2. Nf3 Nc6', 'w'), end_time: Math.floor(Date.now() / 1000) + 9_000_000 })
+  await tab('Settings')
+  await page.locator('input[accept="application/json"]').setInputFiles(backup)
+  await tab('Games')
+  await page.getByText('tester', { exact: true }).waitFor()
+  await page.getByRole('heading', { name: `${games.length} games` }).waitFor()
+  check(true, 'restoring a backup brings games back and catches up on new ones')
 
   const wide = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)
   check(wide <= 0, 'no sideways scrolling')

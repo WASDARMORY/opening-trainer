@@ -50,9 +50,17 @@ export function DrillPanel({ mode }: { mode: Mode }) {
         <Switch label="Include rare but costly ones" on={d.keepRare}
           set={(keepRare) => void s.saveDrill({ keepRare })} />
         {mode === 'review' && (
-          <Switch label="Only positions due today" on={d.dueOnly} set={(dueOnly) => void s.saveDrill({ dueOnly })} />
+          <Switch label="Stop when today's are done" on={d.dueOnly} set={(dueOnly) => void s.saveDrill({ dueOnly })} />
         )}
       </fieldset>
+
+      {mode === 'review' && d.dueOnly && (
+        <fieldset>
+          <legend>New positions a day</legend>
+          <Choice label="New positions a day" value={String(d.newPerDay)} set={(v) => void s.saveDrill({ newPerDay: Number(v) })}
+            options={[['5', '5'], ['10', '10'], ['20', '20'], ['1000', 'No limit']]} />
+        </fieldset>
+      )}
 
       {mode === 'line' && (
         <fieldset>

@@ -112,6 +112,8 @@ export interface DrillSettings {
   recent: boolean
   keepRare: boolean
   dueOnly: boolean
+  /** Positions never drilled before that Review brings in each day. */
+  newPerDay: number
   evalBar: boolean
   /** How many moves a practice line can run. */
   lineMoves: number
@@ -164,6 +166,7 @@ export const DEFAULT_SETTINGS: Settings = {
     recent: true,
     keepRare: true,
     dueOnly: true,
+    newPerDay: 10,
     evalBar: true,
     lineMoves: 6,
     keepGoing: true,

@@ -1,23 +1,23 @@
-import { inScope } from '../core/model'
+import { inScope, todaysItems } from '../core/model'
 import { useStore } from '../services/store'
 import type { Tab } from './App'
 import type { Mode } from './Drill'
 import { useNewGames } from './FixDrill'
 import { Icon, IconButton, type IconName } from './Icon'
 import { ImportForm } from './ImportForm'
-import { plural, when } from './parts'
+import { plural } from './parts'
 
 /** The first screen: what's waiting in each drill, and the way to everything else. */
 export function Home({ go, drill }: { go: (tab: Tab) => void; drill: (mode: Mode) => void }) {
   const s = useStore()
   const fresh = useNewGames().positions.length
   const items = s.items()
-  const dates = items.filter((i) => inScope(i, s.settings.drill)).map((i) => i.entry.card.due)
-  const due = dates.filter((t) => t <= Date.now()).length
+  const scoped = items.filter((i) => inScope(i, s.settings.drill))
+  const due = todaysItems(scoped, s.settings.drill.newPerDay, Date.now()).length
 
   const drills: { mode: Mode; icon: IconName; name: string; note: string; ready: boolean }[] = [
     { mode: 'fix', icon: 'reset', name: 'Last games', note: fresh ? `${plural(fresh, 'new mistake')} to fix` : 'Fix your latest mistakes', ready: fresh > 0 },
-    { mode: 'review', icon: 'Drill', name: 'Review', note: due ? `${due} due today` : dates.length ? `Next one ${when(Math.min(...dates))}` : 'Your mistakes, spaced out over time', ready: due > 0 },
+    { mode: 'review', icon: 'Drill', name: 'Review', note: due ? `${due} due today` : scoped.length ? 'Done for today' : 'Your mistakes, spaced out over time', ready: due > 0 },
     { mode: 'line', icon: 'play', name: 'Play the line', note: 'Practice against likely replies', ready: true },
   ]
   // One drill stands out: the first with something to do.

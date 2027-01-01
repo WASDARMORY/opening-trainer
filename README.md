@@ -47,7 +47,8 @@ little data.
 
 - *Last games* goes through the mistakes in your newest games, once each. Any you miss come
   round again until you get them right.
-- *Review* shows one mistake at a time on a spaced schedule.
+- *Review* shows one mistake at a time on a spaced schedule: whatever has come round again, plus
+  the 10 most important new ones each day. You can change that number in the options.
 - *Play the line* plays an opening against you with realistic replies, for 6 moves unless you choose more in the options. Once
   nobody's games reach the position, Stockfish picks from its best replies; you can turn that
   off. **Play on** starts a line from the position you just solved.

@@ -287,3 +287,14 @@ export function pickWeighted(weights: number[], random = Math.random()): number 
   }
   return weights.length - 1
 }
+
+/**
+ * What to review today: everything that has come round again, plus the most important
+ * few you have never drilled. Expects items most important first.
+ */
+export function todaysItems(items: Item[], newPerDay: number, now: number): Item[] {
+  const midnight = new Date(now).setHours(0, 0, 0, 0)
+  const started = items.filter(({ entry: { history: [first] } }) => first?.from === 'drill' && first.at >= midnight).length
+  let room = newPerDay - started
+  return items.filter((i) => i.entry.card.due <= now && (i.entry.history.length > 0 || room-- > 0))
+}
