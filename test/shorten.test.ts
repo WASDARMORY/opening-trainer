@@ -30,3 +30,11 @@ it('shortens settings saved before the change once, keeping everything else', ()
   expect(upgradeSettings(later)).toEqual(later)
   expect(upgradeSettings()).toEqual(DEFAULT_SETTINGS)
 })
+
+it('keeps an opening picked before several could be', () => {
+  const now = upgradeSettings({ version: 2, drill: { family: 'Vienna Game', color: 'w' } })
+  expect(now.drill).toMatchObject({ color: 'w', openings: ['w|Vienna Game', 'b|Vienna Game'] })
+  expect(now.drill).not.toHaveProperty('family')
+  expect(upgradeSettings({ version: 2, drill: { family: '' } }).drill.openings).toEqual([])
+  expect(upgradeSettings(now)).toEqual(now)
+})

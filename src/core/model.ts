@@ -1,4 +1,4 @@
-import { entryId, familyOf, nameOpening, play, START, turnOf } from './position'
+import { entryId, familyOf, nameOpening, openingsAlong, play, START, turnOf } from './position'
 import { statusOf, weakness, type Status } from './srs'
 import type { Color, DrillSettings, Entry, Factors, Game, Mistake, PublicMove } from './types'
 
@@ -240,9 +240,46 @@ export const openingsOf = ({ correction }: Pick<Item, 'correction'>): string[] =
   ...new Set([correction.opening, ...correction.mistakes.flatMap((m) => m.games.map((g) => g.opening))].map(familyOf)),
 ]
 
-export const inScope = (i: Item, s: DrillSettings) =>
-  (s.color === 'both' || i.entry.color === s.color) &&
-  (!s.family || openingsOf(i).includes(s.family))
+type Picks = Pick<DrillSettings, 'color' | 'openings'>
+
+/** The openings picked to play with one color. None means all of them. */
+export const pickedFor = (s: Pick<Picks, 'openings'>, color: Color) =>
+  s.openings.filter((o) => o[0] === color).map((o) => o.slice(2))
+
+/** The colors to practice: with openings picked for only one of them, just that one. */
+export function colorsIn(s: Picks): Color[] {
+  const colors: Color[] = s.color === 'both' ? ['w', 'b'] : [s.color]
+  const picked = colors.filter((c) => pickedFor(s, c).length)
+  return picked.length ? picked : colors
+}
+
+export const inScope = (i: Pick<Item, 'correction'> & { entry: Pick<Entry, 'color'> }, s: Picks) => {
+  const picked = pickedFor(s, i.entry.color)
+  return colorsIn(s).includes(i.entry.color) && (
+    !picked.length || i.correction.mistakes.some((m) => m.games.some((g) => openingsAlong(g.keys).some((o) => picked.includes(o))))
+  )
+}
+
+/** Your openings with one color, most played first. */
+export function playedOpenings(games: Game[], color: Color): { family: string; games: number }[] {
+  const count = new Map<string, number>()
+  for (const g of games)
+    if (g.color === color) for (const o of openingsAlong(g.keys)) count.set(o, (count.get(o) ?? 0) + 1)
+  return [...count].map(([family, games]) => ({ family, games })).sort((a, b) => b.games - a.games)
+}
+
+/**
+ * Keeps only the replies that led to the picked openings in your games. Once in one of
+ * them, or when no reply leads there, all of them are kept.
+ */
+export function towards(odds: Odds[], path: string[], picked: string[], games: Game[]): Odds[] {
+  const ours = (keys: string[]) => openingsAlong(keys).some((o) => picked.includes(o))
+  if (!picked.length || ours(path)) return odds
+  const known = new Set(games.filter((g) => ours(g.keys)).flatMap((g) => g.keys))
+  const kept = odds.filter((o) => known.has(o.next))
+  const total = kept.reduce((n, o) => n + o.chance, 0)
+  return total ? kept.map((o) => ({ ...o, chance: o.chance / total })) : odds
+}
 
 /** Drill weight for each position, as shares that add up to 1. */
 export function reviewWeights(items: Item[], s: DrillSettings, threshold: number): number[] {

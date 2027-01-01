@@ -1,6 +1,6 @@
-import { openingsOf } from '../core/model'
 import type { Factors } from '../core/types'
 import { useStore } from '../services/store'
+import { OpeningPicker } from './Openings'
 import { Choice, More, Switch } from './parts'
 
 export type Mode = 'review' | 'line'
@@ -11,7 +11,6 @@ export function DrillPanel({ mode }: { mode: Mode }) {
   const d = s.settings.drill
   const f = d[mode]
   const set = (patch: Partial<Factors>) => void s.saveDrill({ [mode]: { ...f, ...patch } })
-  const families = [...new Set(s.items().flatMap(openingsOf))].sort()
   const none = !f.frequency && !f.cost && !f.weakness
 
   return (
@@ -20,11 +19,8 @@ export function DrillPanel({ mode }: { mode: Mode }) {
         <legend>Practice as</legend>
         <Choice label="Color" value={d.color} set={(color) => void s.saveDrill({ color })}
           options={[['both', 'Both'], ['w', 'White'], ['b', 'Black']]} />
-        <select aria-label="Opening" value={d.family} onChange={(e) => void s.saveDrill({ family: e.target.value })}>
-          <option value="">All openings</option>
-          {families.map((x) => <option key={x}>{x}</option>)}
-        </select>
       </fieldset>
+      <OpeningPicker key={d.color} color={d.color} titled />
 
       {mode === 'review' && d.dueOnly && (
         <fieldset>

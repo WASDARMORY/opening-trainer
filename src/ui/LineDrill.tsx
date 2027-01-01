@@ -1,12 +1,13 @@
 import { Chess } from 'chess.js'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { isGood } from '../core/analyze'
-import type { Odds } from '../core/model'
+import { colorsIn, pickedFor, pickWeighted, type Odds } from '../core/model'
 import { fenOf, nameOpening, numbered, play, START, toSan, turnOf } from '../core/position'
 import type { Color } from '../core/types'
 import { store, useStore } from '../services/store'
 import type { Spot } from './App'
 import { Board } from './Board'
+import { listPicked } from './Openings'
 import { focus, More, OddsTable, OpeningName } from './parts'
 import { MoreWhy, useWalk, useWhy, WalkBar, Why } from './Walk'
 
@@ -64,9 +65,9 @@ export function LineDrill({ from, back }: { from: Spot | null; back: () => void 
     setScore({ right: 0, wrong: 0 })
   }, [])
   const start = useCallback(() => {
-    const { color } = store.settings.drill
+    const colors = colorsIn(store.settings.drill)
     setMissed([])
-    begin(from ? fresh(from.color, from.sans) : fresh(color === 'both' ? (Math.random() < 0.5 ? 'w' : 'b') : color))
+    begin(from ? fresh(from.color, from.sans) : fresh(colors[pickWeighted(colors.map(() => 1))]))
   }, [begin, from])
   /** Plays on again from a move you missed. The others stay listed for when this line ends. */
   const retry = (m: Missed) => {
@@ -76,7 +77,7 @@ export function LineDrill({ from, back }: { from: Spot | null; back: () => void 
   }
 
   // Start over when the line being practiced no longer matches the options.
-  useEffect(start, [start, d.color, d.family])
+  useEffect(start, [start, d.color, d.openings.join()])
 
   const key = line.keys.at(-1)!
   const yours = turnOf(key) === line.color
@@ -101,7 +102,7 @@ export function LineDrill({ from, back }: { from: Spot | null; back: () => void 
       const { drill } = store.settings
       if (Math.ceil(ply / 2) >= drill.lineMoves) return setOver('Line finished')
       const [next] = await Promise.all([
-        store.reply(line.color, key, drill.family).catch(() => null),
+        store.reply(line.color, line.keys).catch(() => null),
         new Promise((r) => setTimeout(r, THINK)),
       ])
       if (run.current !== id) return
@@ -109,7 +110,7 @@ export function LineDrill({ from, back }: { from: Spot | null; back: () => void 
       setReply(next)
       push(next.uci)
     })()
-  }, [round, yours, over, key, ply, line.color, push])
+  }, [round, yours, over, line.keys, ply, line.color, push])
 
   const { why, moves } = useWhy(
     wrong && { color: line.color, key, ply, bad: wrong.uci, good: wrong.right, punish: wrong.punish },
@@ -147,6 +148,7 @@ export function LineDrill({ from, back }: { from: Spot | null; back: () => void 
     setWrong({ uci, right: best, loss: j.loss, punish: toSan(key, j.played.pv) })
   }
 
+  const picked = listPicked(pickedFor(d, line.color))
   const side = line.color === 'w' ? 'White' : 'Black'
   const right = wrong && play(key, wrong.right)?.san
   const tally = [`${score.right} right`, score.wrong > 0 && `${score.wrong} wrong`].filter(Boolean).join(', ')
@@ -174,7 +176,7 @@ export function LineDrill({ from, back }: { from: Spot | null; back: () => void 
           <div>
             <OpeningName name={ply ? nameOpening(line.keys).opening : yours ? 'Play your first move' : `You are ${side}`} />
             <p className="muted small">
-              {[note, reply && !reply.odds.length && 'Stockfish is replying', (score.right > 0 || score.wrong > 0) && tally].filter(Boolean).join(' · ')}
+              {[!ply && picked, note, reply && !reply.odds.length && 'Stockfish is replying', (score.right > 0 || score.wrong > 0) && tally].filter(Boolean).join(' · ')}
             </p>
           </div>
         )}

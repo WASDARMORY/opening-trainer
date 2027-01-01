@@ -2,11 +2,11 @@ import { useSyncExternalStore } from 'react'
 import { analysisSig, chooseMove, findMistake, isGood, judge, NoAnswer, shorten, winPct, type Judgement } from '../core/analyze'
 import { explain, type Explanation } from '../core/explain'
 import {
-  buildModel, lineOdds, listItems, pickWeighted, reachChances, replyOdds, yourMoves,
+  buildModel, lineOdds, listItems, pickedFor, pickWeighted, reachChances, replyOdds, towards, yourMoves,
   type Item, type Model, type Odds, type PublicLookup,
 } from '../core/model'
 import { gameFromPgn, splitPgn } from '../core/pgn'
-import { entryId, familyOf, play, toSan, turnOf } from '../core/position'
+import { entryId, play, toSan, turnOf } from '../core/position'
 import { grade, newCard, reviewFromGame } from '../core/srs'
 import {
   DEFAULT_SETTINGS, upgradeSettings,
@@ -388,28 +388,20 @@ class Store {
   /**
    * Plays the opponent's move: weighted by your games and public ones, as set in the
    * drill options, or Stockfish's choice where there are none. Null if nothing is left.
+   * Takes the positions of the line so far, the one to reply in last.
    */
-  async reply(color: Color, key: string, family = ''): Promise<{ uci: string; odds: Odds[] } | null> {
+  async reply(color: Color, path: string[]): Promise<{ uci: string; odds: Odds[] } | null> {
+    const key = path.at(-1)!
     const { drill, threshold } = this.settings
     if (drill.publicGames)
       await Promise.race([this.getPublic(key).catch(() => {}), new Promise((r) => setTimeout(r, LOOKUP_WAIT))])
     const model = this.model(color)
     const items = this.items().filter((i) => i.entry.color === color)
-    const odds = this.towards(lineOdds(replyOdds(model, key, this.publicLookup, drill), items, model, drill, threshold), color, family)
+    const all = lineOdds(replyOdds(model, key, this.publicLookup, drill), items, model, drill, threshold)
+    const odds = towards(all, path, pickedFor(drill, color), this.activeGames.filter((g) => g.color === color))
     if (odds.length) return { uci: odds[pickWeighted(odds.map((o) => o.chance))].uci, odds }
     const move = drill.keepGoing ? await this.engineReply(key) : null
     return move && { uci: move.uci, odds: [] }
-  }
-
-  /** With one opening selected, keeps only replies that can still lead there. */
-  private towards(odds: Odds[], color: Color, family: string): Odds[] {
-    if (!family) return odds
-    const keys = new Set(
-      this.activeGames.filter((g) => g.color === color && familyOf(g.opening) === family).flatMap((g) => g.keys),
-    )
-    const kept = odds.filter((o) => keys.has(o.next))
-    const total = kept.reduce((n, o) => n + o.chance, 0)
-    return total ? kept.map((o) => ({ ...o, chance: o.chance / total })) : odds
   }
 
   /** Checked games of any age that match the filters, newest first. */

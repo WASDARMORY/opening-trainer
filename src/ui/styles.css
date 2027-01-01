@@ -107,6 +107,15 @@ legend { padding: 0; margin-bottom: 8px; font-weight: 600; }
 .ends { display: flex; justify-content: space-between; }
 input[type=range] { accent-color: var(--accent); }
 .settings-panel { display: grid; gap: 22px; }
+.openings { display: grid; gap: 14px; justify-items: start; }
+.openings-head { display: grid; grid-template-columns: 1fr auto; align-items: center; column-gap: 12px; width: 100%; }
+.openings-head p { grid-row: 1; margin: 0; }
+.openings-head .under { grid-area: 2 / 1 / auto / -1; margin-top: 2px; }
+.openings-head .quiet { grid-area: 1 / 2; }
+.openings legend { font-size: .875rem; color: var(--muted); }
+/* Openings are on: what you get is narrowed down. */
+.icon-button.filtered { position: relative; }
+.icon-button.filtered::after { content: ''; position: absolute; top: 7px; right: 7px; width: 9px; height: 9px; border-radius: 50%; background: var(--accent); border: 2px solid var(--card); box-sizing: content-box; }
 .switch { display: flex; gap: 10px; align-items: start; cursor: pointer; padding: 3px 0; }
 .switch small { display: block; }
 .switch:has(:disabled) { opacity: .5; cursor: default; }

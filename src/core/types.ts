@@ -106,7 +106,8 @@ export interface Factors {
 
 export interface DrillSettings {
   color: Color | 'both'
-  family: string
+  /** The only openings to play, as "w|Vienna Game". Empty means all of them. */
+  openings: string[]
   ownGames: boolean
   publicGames: boolean
   recent: boolean
@@ -160,7 +161,7 @@ export const DEFAULT_SETTINGS: Settings = {
   fixedUpTo: 0,
   drill: {
     color: 'both',
-    family: '',
+    openings: [],
     ownGames: true,
     publicGames: true,
     recent: true,
@@ -176,13 +177,16 @@ export const DEFAULT_SETTINGS: Settings = {
   },
 }
 
-type Saved = Partial<Omit<Settings, 'drill'>> & { drill?: Partial<DrillSettings> }
+type Saved = Partial<Omit<Settings, 'drill'>> & { drill?: Partial<DrillSettings> & { family?: string } }
 
 /** Fills in anything missing from saved settings, and brings old ones up to date. */
 export function upgradeSettings(saved: Saved = {}): Settings {
+  // One opening used to be picked for both colors at once.
+  const { family, ...drill } = saved.drill ?? {}
+  const openings = family ? [`w|${family}`, `b|${family}`] : []
   const s: Settings = {
     ...DEFAULT_SETTINGS, ...saved,
-    drill: { ...DEFAULT_SETTINGS.drill, ...saved.drill },
+    drill: { ...DEFAULT_SETTINGS.drill, openings, ...drill },
     version: DEFAULT_SETTINGS.version,
   }
   // Version 2 cut openings from 12 moves to 6. A length chosen since then is kept.

@@ -41,7 +41,7 @@ export function Drill({ start, importGames }: { start: Mode; importGames: () => 
           <Choice label="Drill mode" value={mode} set={setMode}
             options={[['fix', fresh ? `Last games (${fresh})` : 'Last games'], ['review', 'Review'], ['line', 'Play the line']]} />
         )}
-        {panel !== 'fix' && <IconButton icon="options" label="Drill options" onClick={() => setOptions(true)} />}
+        {panel !== 'fix' && <IconButton icon="options" label="Drill options" className={s.settings.drill.openings.length ? 'filtered' : ''} onClick={() => setOptions(true)} />}
       </div>
       {/* The drill you left to play on waits where it was. */}
       {mode === 'fix' && <FixDrill importGames={importGames} playOn={playOn} away={!!from} review={() => setMode('review')} />}
@@ -100,7 +100,15 @@ function ReviewDrill({ importGames, playOn, away, playLine }: { importGames: () 
             </div>
           </>
         ) : (
-          <p>Change the color or opening in the options, or import more games.</p>
+          <>
+            <p>{d.openings.length ? 'No mistakes to review in the openings you picked.' : 'Change the color in the options, or import more games.'}</p>
+            {d.openings.length > 0 && (
+              <div className="row">
+                <button className="primary" onClick={playLine}>Practice a line</button>
+                <button onClick={() => void s.saveDrill({ openings: [] })}>Play all openings</button>
+              </div>
+            )}
+          </>
         )}
       </Empty>
     )

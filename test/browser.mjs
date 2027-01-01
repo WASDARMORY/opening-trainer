@@ -91,6 +91,8 @@ try {
     await move(m.from, m.to)
     return `${text} ${san}`
   }
+  /** The switch for an opening in the options. */
+  const as = (color, name, on = page) => on.getByRole('group', { name: `As ${color}` }).getByRole('switch', { name })
   const options = async (change) => {
     await page.getByRole('button', { name: 'Drill options' }).click()
     await page.getByText('More options').click()
@@ -232,7 +234,7 @@ try {
 
   // Review drill
   await page.getByRole('button', { name: /^Review/ }).click()
-  await options(() => page.getByLabel('Opening', { exact: true }).selectOption('Italian Game'))
+  await options(() => as('Black', /^Italian Game/).click())
   await page.getByText('Find a better move').waitFor()
   check((await lead()).endsWith('5. exd5'), 'opens the drill at the position before the mistake')
   const bar = page.locator('.eval')
@@ -373,7 +375,7 @@ try {
   await showBar.click()
 
   // Play the line, from your own games only
-  await page.getByLabel('Opening', { exact: true }).selectOption('')
+  await page.getByRole('button', { name: 'Play all' }).click()
   await page.getByRole('button', { name: 'White', exact: true }).click()
   await page.getByRole('button', { name: 'Close' }).click()
   await page.getByRole('button', { name: 'Play the line' }).click()
@@ -416,6 +418,59 @@ try {
   await has('e4', 'wP')
   check(true, 'opponent opens when you have Black')
 
+  // Playing only some openings, each with its own color
+  const pickOpenings = async (button, change) => {
+    await page.getByRole('button', { name: button }).click()
+    await change()
+    await page.getByRole('button', { name: 'Close' }).click()
+  }
+  await pickOpenings('Drill options', async () => {
+    await page.getByRole('button', { name: 'Both', exact: true }).click()
+    check(await page.getByText('Playing all. Turn some on to play only those.').isVisible(), 'every opening is played until you pick some')
+    await as('White', /^Sicilian Defense/).click()
+    check(await page.getByText('Playing only 1 opening, as White').isVisible(), 'the options say what you will get')
+    await shot('openings')
+  })
+  for (let n = 0; n < 4; n++) {
+    await page.getByText('Play your first move').waitFor()
+    if (!n) check(await page.locator('.drill').getByText('Sicilian Defense').isVisible(), 'the drill names the opening to aim for')
+    await move('e2', 'e4')
+    await has('c5', 'bP')
+    await page.getByText('Your move').waitFor()
+    await page.getByRole('button', { name: 'Restart' }).click()
+  }
+  check(true, 'the opponent goes for the opening you picked, every time')
+  await pickOpenings('Drill options', async () => {
+    await as('White', /^Sicilian Defense/).click()
+    await as('White', /^Caro-Kann Defense/).click()
+  })
+  await page.getByText('Play your first move').waitFor()
+  await move('e2', 'e4')
+  await has('c6', 'bP')
+  check(true, 'and changes when you pick another')
+  await page.getByRole('button', { name: 'Review', exact: true }).click()
+  await page.getByText('No mistakes to review in the openings you picked.').or(page.locator('.stage')).first().waitFor()
+  await tab('Repertoire')
+  await page.getByText('Playing Caro-Kann Defense').waitFor()
+  await move('e2', 'e4')
+  await has('c6', 'bP')
+  await pickOpenings('Openings to play', async () => {
+    await as('White', /^Sicilian Defense/).click()
+    await as('White', /^Caro-Kann Defense/).click()
+  })
+  await page.getByText('Playing Sicilian Defense').waitFor()
+  check((await page.locator('[data-piece]').count()) === 32 && (await page.getByText('Starting position').isVisible()), 'picking another opening in the repertoire starts a new line')
+  await shot('repertoire-picked')
+  await move('e2', 'e4')
+  await has('c5', 'bP')
+  check(true, 'the repertoire heads for it too')
+  await page.reload()
+  await tab('Repertoire')
+  check(await page.getByText('Playing Sicilian Defense').isVisible(), 'picked openings are remembered')
+  await pickOpenings('Openings to play', () => page.getByRole('button', { name: 'Play all' }).click())
+  await page.getByText('Choose your go-to moves').waitFor()
+  check((await page.locator('.icon-button.filtered').count()) === 0, 'and can be cleared at once')
+
   // Repertoire, and data surviving a reload
   await tab('Repertoire')
   await move('e2', 'e4')
@@ -431,12 +486,28 @@ try {
   check(toggle.width === 38 && toggle.height === 22, `switches keep their shape (${toggle.width}x${toggle.height})`)
   check((await page.locator('.odds tbody tr').count()) > 0 && (await page.locator('.odds tr.on').count()) === 1 && (await page.getByText('Replies to e4').isVisible()), "the opponent's statistics stay, with the reply marked")
   await shot('repertoire-hidden')
+  // A reply you have never faced: it is in the public games only
+  await page.getByRole('switch', { name: 'Auto-reply' }).click()
+  await page.getByRole('button', { name: 'Reset to the position' }).click()
+  await move('e2', 'e4')
+  await page.locator('.odds').getByRole('button', { name: 'e6', exact: true }).click()
+  await page.getByText('New to you').waitFor()
+  check((await page.locator('.odds tr.on').innerText()).startsWith('e6') && (await page.locator('.odds tbody tr').count()) > 1, 'even for a reply that is new to you')
+  await page.getByRole('switch', { name: 'Auto-reply' }).click()
+  await page.getByRole('button', { name: 'Reset to the position' }).click()
+  await move('e2', 'e4')
+  await page.getByText('Your move', { exact: true }).first().waitFor()
   // A line ends after six of your moves, and the next one is a tap away
   for (let n = 1; n < 6; n++) {
     await page.getByText('Your move', { exact: true }).first().waitFor()
     const chess = new Chess()
-    // Pieces only, read from the board: any legal move will do
-    const fen = await page.evaluate(() => [...'87654321'].map((r) => [...'abcdefgh'].map((f) => { const p = document.querySelector(`[data-square="${f + r}"] [data-piece]`)?.dataset.piece; return p ? (p[0] === 'w' ? p[1] : p[1].toLowerCase()) : '1' }).join('').replace(/1+/g, (x) => x.length)).join('/'))
+    // Pieces only, read from the board once the reply has stopped sliding: any legal move will do
+    const look = () => page.evaluate(() => [...'87654321'].map((r) => [...'abcdefgh'].map((f) => { const p = document.querySelector(`[data-square="${f + r}"] [data-piece]`)?.dataset.piece; return p ? (p[0] === 'w' ? p[1] : p[1].toLowerCase()) : '1' }).join('').replace(/1+/g, (x) => x.length)).join('/'))
+    let fen = ''
+    for (let now = await look(); now !== fen; now = await look()) {
+      fen = now
+      await page.waitForTimeout(300)
+    }
     chess.load(`${fen} w - - 0 1`)
     const m = chess.moves({ verbose: true }).find((x) => !x.captured && !x.promotion && 'pn'.includes(x.piece))
     await move(m.from, m.to)
@@ -572,9 +643,10 @@ try {
   const col = page.locator('.col').last()
   await col.focus()
   check(await col.locator('.tip').isVisible(), 'chart shows details for a week')
-  const plot = await page.locator('.plot').boundingBox()
-  const [tip, about] = [await col.locator('.tip').boundingBox(), await page.getByText('Share of games with an opening mistake').boundingBox()]
-  check(tip.y >= about.y + about.height && tip.x >= plot.x && tip.x + tip.width <= plot.x + plot.width, 'the details cover no labels and stay inside the chart')
+  // All at the same moment: the page may still be scrolling to where it was
+  const [plot, tip, about] = await col.evaluate((c) => [c.closest('.plot'), c.querySelector('.tip'), c.closest('.panel').querySelector('p')].map((e) => e.getBoundingClientRect().toJSON()))
+  check(tip.top >= about.bottom && tip.left >= plot.left && tip.right <= plot.right,
+    `the details cover no labels and stay inside the chart (${[tip.top - about.bottom, tip.left - plot.left, plot.right - tip.right].map(Math.round)} to spare)`)
   await shot('progress')
   await page.getByText('Show as a table').click()
   check((await page.locator('details tbody tr').count()) === (await page.locator('.col').count()), 'chart has a matching table')
@@ -789,7 +861,7 @@ try {
   await silent.getByRole('button', { name: 'Review', exact: true }).click()
   await silent.getByRole('button', { name: 'Drill options' }).click()
   await silent.getByRole('button', { name: 'Both', exact: true }).click()
-  await silent.getByLabel('Opening', { exact: true }).selectOption('Italian Game')
+  await as('Black', /^Italian Game/, silent).click()
   await silent.getByRole('button', { name: 'Close' }).click()
   await silent.getByText('Find a better move').or(silent.getByRole('button', { name: 'Keep going' })).first().waitFor()
   if (await silent.getByRole('button', { name: 'Keep going' }).isVisible()) await silent.getByRole('button', { name: 'Keep going' }).click()

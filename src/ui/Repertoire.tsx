@@ -1,12 +1,14 @@
-import { useEffect, useState } from 'react'
-import { replyOdds } from '../core/model'
+import { useEffect, useRef, useState } from 'react'
+import { pickedFor, replyOdds } from '../core/model'
 import { nameOpening, play, START, turnOf } from '../core/position'
 import type { Color } from '../core/types'
 import { store, useStore } from '../services/store'
 import type { Spot } from './App'
 import { Board } from './Board'
 import { Icon, IconButton } from './Icon'
+import { listPicked, OpeningPicker } from './Openings'
 import { Choice, focus, OddsTable, OpeningName, pct, plural, Switch } from './parts'
+import { Sheet } from './Sheet'
 import { useWalk, WalkBar } from './Walk'
 
 const fenKey = (sans: string[]) => sans.reduce((key, san) => play(key, san)?.key ?? key, START)
@@ -61,7 +63,7 @@ export function Repertoire({ start }: { start: Spot }) {
     if (!awaiting || !autoReply || yours || over) return
     let current = true
     void Promise.all([
-      store.reply(color, key).catch(() => null),
+      store.reply(color, keys.slice(0, at + 1)).catch(() => null),
       new Promise((r) => setTimeout(r, 450)),
     ]).then(([next]) => {
       if (!current) return
@@ -77,6 +79,7 @@ export function Repertoire({ start }: { start: Spot }) {
 
   const restart = (c: Color) => {
     setColor(c)
+    was.current = pickedFor(s.settings.drill, c).join()
     setSans([])
     walk.go(0)
     setPeek('')
@@ -84,6 +87,16 @@ export function Repertoire({ start }: { start: Spot }) {
     setAwaiting(c === 'b')
     scrollTo({ top: 0 })
   }
+  // Picking other openings starts over, so the opponent can head for them.
+  const [picking, setPicking] = useState(false)
+  const picked = pickedFor(s.settings.drill, color)
+  const was = useRef(picked.join())
+  useEffect(() => {
+    if (was.current === picked.join()) return
+    was.current = picked.join()
+    restart(color)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [picked.join()])
   const choose = async (at: string, uci: string) => {
     setWarning('')
     setSaid({ key, text: `Drills now use ${play(at, uci)?.san}` })
@@ -131,6 +144,7 @@ export function Repertoire({ start }: { start: Spot }) {
       <div className="bar-row">
         <Choice label="Color" value={color} options={[['w', 'White'], ['b', 'Black']]} set={restart} />
         <Switch label="Auto-reply" on={autoReply} set={(on) => void s.saveDrill({ autoReply: on })} />
+        {s.games.size > 0 && <IconButton icon="options" label="Openings to play" className={s.settings.drill.openings.length ? 'filtered' : ''} onClick={() => setPicking(true)} />}
       </div>
       <div className="split">
         <div className="stage">
@@ -153,6 +167,7 @@ export function Repertoire({ start }: { start: Spot }) {
             <p className="muted small">
               {at
                 ? `In ${pct(Math.min(1, s.reach(color).get(key) ?? 0))} of your ${color === 'w' ? 'White' : 'Black'} games`
+                : picked.length ? `Playing ${listPicked(picked)}`
                 : 'Choose your go-to moves. They become the answers in your drills.'}
             </p>
           </div>
@@ -167,7 +182,7 @@ export function Repertoire({ start }: { start: Spot }) {
           {yours && !open && (moves.length > 0 || entry) && (
             <div className="row"><button onClick={() => setPeek(key)}>Show my moves</button></div>
           )}
-          {open || (yours && !moves.length && !entry) ? (
+          {(open || (yours && !moves.length && !entry)) && (
             <ul className="plain choices">
               {entry && !node?.moves.has(entry.uci) && (
                 <li className="on"><button className="link" onClick={() => add(entry.uci, true)}>{entry.san}</button>{tag}</li>
@@ -187,7 +202,8 @@ export function Repertoire({ start }: { start: Spot }) {
               })}
               {!moves.length && !entry && <li className="muted">New to you. Play any move.</li>}
             </ul>
-          ) : over ? null : odds.length ? (
+          )}
+          {open || over ? null : odds.length ? (
             <div>
               {yours && <p className="muted small">{at > 1 ? `Replies to ${sans[at - 2]}` : "Opponent's first moves"}</p>}
               <OddsTable odds={odds} played={yours ? ucis[at - 1] : undefined} onPick={yours ? undefined : (u) => add(u, false)} />
@@ -201,6 +217,7 @@ export function Repertoire({ start }: { start: Spot }) {
           )}
         </section>
       </div>
+      {picking && <Sheet title="Openings to play" close={() => setPicking(false)}><OpeningPicker /></Sheet>}
     </>
   )
 }

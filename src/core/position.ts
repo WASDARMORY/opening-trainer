@@ -52,7 +52,17 @@ export function nameOpening(keys: string[]): { eco: string; opening: string } {
   return { eco: '', opening: 'Unnamed opening' }
 }
 
-export const familyOf = (opening: string) => opening.split(':')[0]
+/** The main opening. A few variations are listed as if they were openings of their own. */
+export const familyOf = (opening: string) => opening.split(/[:,]/)[0].replace('Vienna Gambit', 'Vienna Game')
+
+/** Names for first moves that most games only pass through. */
+const STEPS = ["King's Pawn Game", "King's Knight Opening", "Queen's Pawn Game", 'Indian Defense']
+
+/** Every main opening a line goes through: a Vienna stays one when it later gets another name. */
+export function openingsAlong(keys: string[]): string[] {
+  const all = [...new Set(keys.flatMap((k) => (names[k] ? [familyOf(names[k][1])] : [])))]
+  return all.filter((o, i) => i === all.length - 1 || !STEPS.includes(o))
+}
 
 /** Formats SAN moves with move numbers, given the ply of the first one. */
 export function numbered(sans: string[], ply: number): string {
