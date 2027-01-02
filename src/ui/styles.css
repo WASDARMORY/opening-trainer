@@ -186,6 +186,7 @@ th:last-child, td:last-child { padding-right: 0; }
 .popular .cost, .crowd { font-weight: 600; white-space: nowrap; }
 .popular .best-line { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .crowd { position: relative; width: 24%; }
+.theirs .crowd { width: 19%; }
 .wdl { display: flex; width: 100%; max-width: 90px; height: 3px; margin-top: 2px; border-radius: 2px; overflow: hidden; background: var(--line); }
 .wdl i:nth-child(1) { background: var(--good); }
 .wdl i:nth-child(2) { background: var(--muted); opacity: .45; }
@@ -436,6 +437,9 @@ summary { cursor: pointer; color: var(--accent); padding: 6px 0; }
 }
 @media (max-width: 350px) {
   .bar-row .choice button { padding-inline: 4px; font-size: .84rem; }
+  .theirs th { font-size: .7rem; }
+  .theirs th, .theirs td { padding-right: 4px; }
+  .theirs .wdl { max-width: 44px; }
   .opening-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px 10px; }
   .home .grid .tile-button { gap: 8px; padding-inline: 10px; }
   .home .grid .tile-button strong { font-size: .9rem; }

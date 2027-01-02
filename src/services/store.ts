@@ -31,6 +31,8 @@ const message = (e: unknown) => (e instanceof Error ? e.message : String(e))
 const LOOKUP_WAIT = 2500
 /** Pause public lookups this long after Lichess refuses one. */
 const PUBLIC_PAUSE = 60_000
+/** After a failed connection, which is often over in a moment. */
+const PUBLIC_RETRY = 10_000
 
 /** Live analysis shows this many moves, and stops at this depth if time doesn't stop it first. */
 const LIVE_LINES = 3
@@ -754,6 +756,10 @@ class Store {
     this.changed(false)
   }
   private publicSlow = false
+  /** How long until Lichess may be asked again, in ms. */
+  get publicWait() {
+    return Math.max(0, this.publicPausedUntil - Date.now())
+  }
 
   /**
    * Public move counts, from the cache or Lichess. Undefined when unavailable. Ask for results
@@ -786,7 +792,7 @@ class Store {
           return again
         }
         this.publicSlow = e.status === 429
-        this.publicPausedUntil = Date.now() + PUBLIC_PAUSE
+        this.publicPausedUntil = Date.now() + (this.publicSlow ? PUBLIC_PAUSE : PUBLIC_RETRY)
         this.publicNotice = e.message
         this.changed()
         return again
