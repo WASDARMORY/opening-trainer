@@ -42,7 +42,7 @@ export function PositionCard({ item, game, top, steps, onDone, onNext, nextLabel
   const [wrong, setWrong] = useState<{ uci: string; loss: number; punish: string[] } | null>(null)
 
   const { correction } = item
-  /** Another move you saved here, played in place of the usual answer. */
+  /** Another right move, played in place of the usual answer: one you chose, or one as good when you chose none. */
   const [other, setOther] = useState<{ uci: string; san: string } | null>(null)
   const entry = other ? { ...item.entry, ...other, line: [other.san] } : item.entry
   const { key, color } = entry
@@ -70,19 +70,23 @@ export function PositionCard({ item, game, top, steps, onDone, onNext, nextLabel
   }
 
   const move = async (uci: string) => {
-    // Lines can differ here. Any of the moves you set is right.
-    const also = phase !== 'wrong' && uci !== entry.uci ? s.setMoves(color, key).find((m) => m.uci === uci) : undefined
-    if (also) setOther({ uci, san: also.san })
-    if (uci === entry.uci || also) {
+    const san = play(key, uci)?.san
+    if (!san) return
+    const right = () => {
+      if (uci !== entry.uci) setOther({ uci, san })
       if (!missed) void s.gradeEntry(entry.id, true)
       setPhase('done')
       onDone?.(!missed)
-      return
     }
+    if (uci === entry.uci) return right()
     if (phase === 'wrong') return
+    // Lines can differ here. Any of the moves you chose is right.
+    if (s.chose(color, key, uci)) return right()
     const fine = () => {
+      // The app's own pick is only a suggestion. Yours is the one to remember.
+      if (!s.chosen(color, key).length) return right()
       setPhase('ask')
-      setNote(`${play(key, uci)?.san} is fine too, but not ${item.saved ? 'the move you saved' : 'your usual move'}. Try again.`)
+      setNote(`${san} is fine too, but not the move you ${item.saved ? 'saved' : 'set'}. Try again.`)
     }
     if (isGood(entry, uci)) return fine()
     const known = correction.mistakes.find((m) => m.mistake.uci === uci)?.mistake
@@ -117,7 +121,8 @@ export function PositionCard({ item, game, top, steps, onDone, onNext, nextLabel
     phase === 'wrong' && home ? [...(wrong ? [{ uci: wrong.uci, tone: 'bad' } as const] : []), { uci: entry.uci, tone: 'good' }] : []
 
   // Until you have answered, this says only whether the answer is yours, not what it is.
-  const sign: Sign = phase === 'wrong' || phase === 'done' ? answerSign(color, key, entry.uci, entry.san, entry.source)
+  const sign: Sign = phase === 'wrong' || phase === 'done' ? other && !s.chosen(color, key).includes(other.uci) ? { from: 'games', title: 'Not set by you', detail: s.chose(color, key, other.uci) ? `${other.san} opens a line of yours` : `${other.san} is a good move too` }
+    : answerSign(color, key, entry.uci, entry.san, entry.source)
     : s.chosen(color, key).includes(entry.uci) ? { from: 'line', title: 'You set a move here' }
     : { from: entry.source === 'engine' ? 'engine' : 'games', title: 'No move set here',
         detail: entry.source === 'engine' ? 'Stockfish picked the answer' : entry.source === 'popular' ? 'Masters picked the answer' : 'Answer is from your games' }
@@ -171,7 +176,7 @@ export function PositionCard({ item, game, top, steps, onDone, onNext, nextLabel
           {phase === 'wrong' && wrong && <MoreWhy why={why} walk={walk} model={item.model} />}
           {(phase === 'wrong' || phase === 'done') && (
             <>
-              <p>{entry.san}: {SOURCE[entry.source]}</p>
+              <p>{item.entry.san}: {SOURCE[item.entry.source]}</p>
               {correction.mistakes.map(({ mistake, games }) => (
                 <p key={mistake.uci}>You played {mistake.san} in {plural(games.length, 'game')} ({points(mistake.loss)}).</p>
               ))}

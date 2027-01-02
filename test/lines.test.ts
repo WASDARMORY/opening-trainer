@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
 import ranks from '../src/data/ranks.json'
-import { covers, development, findOpenings, fullLength, groupLines, lineId, mostPlayed, pinnedFirst, setAt, setBy, togglePin } from '../src/core/lines'
+import { covers, development, findOpenings, fullLength, groupLines, lineId, mostPlayed, pinnedFirst, setAt, setBy, togglePin, opensLine } from '../src/core/lines'
 import { nameOpening, play, START } from '../src/core/position'
 import type { BuiltLine, Color } from '../src/core/types'
 import starts from '../src/data/starts.json'
@@ -97,4 +97,13 @@ it('keeps pinned openings first, with or without lines', () => {
   expect(togglePin(pins, { ...caro })).toEqual([vienna])
   // The same opening as the other color is another pin
   expect(togglePin(pins, { ...caro, color: 'b' })).toHaveLength(3)
+})
+
+it('knows the moves that open a line, which are yours without being set', () => {
+  const line = { id: 'v', color: 'w' as const, opening: 'Vienna Game', start: 3, sans: ['e4', 'e5', 'Nc3', 'Nf6', 'f4'], createdAt: 1, before: {} }
+  const at = (...sans: string[]) => sans.reduce((k, san) => play(k, san)!.key, START)
+  const opens = (key: string, uci: string, color: 'w' | 'b' = 'w') => opensLine([line], color, key, uci)
+  expect([opens(START, 'e2e4'), opens(at('e4', 'e5'), 'b1c3')]).toEqual([true, true])
+  // Another move, the opponent's, the other color's, and one the line sets
+  expect([opens(at('e4', 'e5'), 'g1f3'), opens(at('e4'), 'e7e5'), opens(START, 'e2e4', 'b'), opens(at('e4', 'e5', 'Nc3', 'Nf6'), 'f2f4')]).toEqual([false, false, false, false])
 })

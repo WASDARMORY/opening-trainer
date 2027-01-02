@@ -167,6 +167,8 @@ describe('priorities', () => {
   it('drops a mistake once you choose that move as yours', () => {
     const mine = new Map([[e5.id, entry('w', e5.key, 'Qh5')]])
     expect(listItems(model, (id) => mine.get(id), reach)).toHaveLength(0)
+    // Nor is one that a line of yours has, whatever else is set there
+    expect(listItems(model, (id) => entries.get(id), reach, () => true)).toHaveLength(0)
   })
   it('picks in proportion to weight', () => {
     expect([0, 0.89, 0.91, 0.999].map((r) => pickWeighted([0.9, 0.1], r))).toEqual([0, 0, 1, 1])

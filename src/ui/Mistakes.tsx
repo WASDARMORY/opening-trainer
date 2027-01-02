@@ -157,7 +157,6 @@ function Detail({ item, open }: { item: Item; open: (spot: Spot) => void }) {
         <More>
           {!bad && <p>{SOURCE[entry.source]}</p>}
           {bad && <MoreWhy why={why} walk={walk} model={item.model} />}
-          {bad?.mistake.kind === 'drift' && <p>The biggest of several small slips that added up.</p>}
           <p>{correction.opening}</p>
           <p>{numbered(lead, 0)}</p>
           <p>In {pct(item.reach)} of your {color === 'w' ? 'White' : 'Black'} games. Missed {pct(item.missRate)} of the time.</p>

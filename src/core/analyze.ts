@@ -30,13 +30,19 @@ export const analysisSig = (s: Settings) =>
   [s.threshold, s.openingMoves, s.quickDepth, s.deepDepth].join('/')
 
 /**
+ * Whether a check blamed a move that was fine by itself, because small slips added up. Checks
+ * no longer do. The rest of such a game was never looked at, so it has to be checked again.
+ */
+export const blamesSlip = (a: Analysis) => a.mistake?.kind === 'drift'
+
+/**
  * Reuses a finished check for a shorter opening. Null when the game has to be checked
- * again, because other settings differ or it isn't known how early a slow drift showed.
+ * again, because other settings differ.
  */
 export function shorten(a: Analysis, s: Settings): Analysis | null {
   const sig = analysisSig(s)
   const [threshold, moves, quick, deep] = a.sig.split('/').map(Number)
-  if (moves <= s.openingMoves || a.mistake?.kind === 'drift') return null
+  if (moves <= s.openingMoves || blamesSlip(a)) return null
   if (analysisSig({ ...s, threshold, quickDepth: quick, deepDepth: deep }) !== sig) return null
   return { sig, mistake: a.mistake && a.mistake.ply < s.openingMoves * 2 ? a.mistake : null }
 }
@@ -86,18 +92,6 @@ export async function findMistake(
 ): Promise<Mistake | null> {
   const first = game.color === 'w' ? 0 : 1
   const end = Math.min(game.ucis.length, s.openingMoves * 2)
-  let total = 0
-  let worst: { ply: number; j: Judgement } | null = null
-
-  const report = (ply: number, j: Judgement, kind: Mistake['kind']): Mistake => ({
-    ply,
-    key: game.keys[ply],
-    uci: game.ucis[ply],
-    san: game.sans[ply],
-    loss: j.loss,
-    kind,
-    punish: toSan(game.keys[ply], j.played.pv),
-  })
 
   for (let ply = first; ply < end; ply += 2) {
     const uci = game.ucis[ply]
@@ -105,14 +99,8 @@ export async function findMistake(
     const j = await judge(search, game.keys[ply], uci, s)
     // Skipping the move would call it fine, which nobody has checked.
     if (!j) throw new NoAnswer()
-    if (j.loss >= s.threshold) return report(ply, j, 'mistake')
-
-    total += j.loss
-    if (!worst || j.loss > worst.j.loss) worst = { ply, j }
-    // Several small slips can add up to a bad position without any single mistake.
-    if (total >= 2 * s.threshold && j.after < 50 - s.threshold && worst.j.loss >= s.threshold * 0.4) {
-      return report(worst.ply, worst.j, 'drift')
-    }
+    if (j.loss >= s.threshold)
+      return { ply, key: game.keys[ply], uci, san: game.sans[ply], loss: j.loss, kind: 'mistake', punish: toSan(game.keys[ply], j.played.pv) }
   }
   return null
 }

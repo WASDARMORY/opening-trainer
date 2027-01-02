@@ -221,14 +221,13 @@ export function priorityOf(i: Pick<Item, 'entry' | 'cost' | 'reach' | 'missRate'
   )
 }
 
-/** Your recorded corrections, most important first. */
-export function listItems(model: Model, entries: EntryLookup, reach: Map<string, number>): Item[] {
+/** Your recorded corrections, most important first. Moves you chose yourself are never mistakes. */
+export function listItems(model: Model, entries: EntryLookup, reach: Map<string, number>, chose: (key: string, uci: string) => boolean = () => false): Item[] {
   const items: Item[] = []
   for (const correction of model.corrections.values()) {
     const entry = entries(entryId(model.color, correction.key))
     if (!entry) continue
-    // A move you have since chosen as your own is no longer a mistake.
-    const live = correction.mistakes.filter((m) => m.mistake.uci !== entry.uci)
+    const live = correction.mistakes.filter((m) => m.mistake.uci !== entry.uci && !chose(correction.key, m.mistake.uci))
     const times = live.reduce((n, m) => n + m.games.length, 0)
     if (!times) continue
     const cost = live.reduce((n, m) => n + m.mistake.loss * m.games.length, 0) / times
