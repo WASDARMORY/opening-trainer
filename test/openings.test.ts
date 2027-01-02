@@ -4,7 +4,6 @@ import { openingsAlong, play, START } from '../src/core/position'
 import { checked, game, NOW } from './helpers'
 
 const path = (...sans: string[]) => sans.reduce((keys, san) => [...keys, play(keys.at(-1)!, san)!.key], [START])
-const own = { ownGames: true, publicGames: true, recent: false }
 const games = [
   game('1. e4 e5 2. Nc3 Nf6 3. f4 d5 4. fxe5 Nxe4'), game('1. e4 e5 2. Nc3 Nc6 3. f4 exf4'),
   game('1. e4 c5 2. Nf3 d6 3. d4 cxd4'), game('1. e4 c5 2. Nf3 d6 3. d4 cxd4'), game('1. e4 c5 2. Nc3 Nc6'),
@@ -13,7 +12,7 @@ const games = [
 const model = buildModel(games, 'w', NOW)
 const sans = (keys: string[], picked: string[], pub: string[] = []) => {
   const open = pub.map((san) => ({ uci: play(keys.at(-1)!, san)!.uci, san, games: 50 }))
-  return towards(replyOdds(model, keys.at(-1)!, () => open, own), keys, picked, games).map((o) => o.san).sort()
+  return towards(replyOdds(model, keys.at(-1)!, () => open), keys, picked, games, replyOdds(model, keys.at(-1)!, () => undefined)).map((o) => o.san).sort()
 }
 
 it('lists the openings you play with each color, most played first', () => {
@@ -38,10 +37,12 @@ it('has the opponent head for the picked openings', () => {
   expect(sans(path('e4'), ['Vienna Game', 'French Defense'])).toEqual(['e5', 'e6'])
   // Public games do not lead it elsewhere.
   expect(sans(path('e4'), ['Vienna Game'], ['d5', 'e5', 'c6'])).toEqual(['e5'])
+  // When they leave out the way there, your own games show it.
+  expect(sans(path('e4'), ['Vienna Game'], ['d5', 'c6'])).toEqual(['e5'])
 })
 
 it('allows every reply once the opening is reached', () => {
-  expect(sans(path('e4', 'e5', 'Nc3'), ['Vienna Game'], ['Nf6', 'Bc5', 'd6'])).toEqual(['Bc5', 'Nc6', 'Nf6', 'd6'])
+  expect(sans(path('e4', 'e5', 'Nc3'), ['Vienna Game'], ['Nf6', 'Bc5', 'd6'])).toEqual(['Bc5', 'Nf6', 'd6'])
 })
 
 it('carries on as usual where no reply leads to a picked opening', () => {

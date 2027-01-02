@@ -13,7 +13,7 @@ import { plural } from './parts'
 export function Home({ go, drill }: { go: (tab: Tab) => void; drill: (mode: Mode) => void }) {
   const s = useStore()
   const fresh = useNewGames().positions.length
-  const items = s.items()
+  const waiting = s.recap().left.length
   const toReview = s.reviewItems()
   const scoped = toReview.filter((i) => inScope(i, s.settings.drill))
   const due = todaysItems(scoped, s.settings.drill.newPerDay, Date.now()).length
@@ -26,7 +26,7 @@ export function Home({ go, drill }: { go: (tab: Tab) => void; drill: (mode: Mode
   // One drill stands out: the first with something to do.
   const first = drills.find((d) => d.ready)
   const places: [Tab, string][] = [
-    ['Mistakes', items.length ? String(items.length) : ''],
+    ['Recap', waiting ? String(waiting) : ''],
     ['Repertoire', ''],
     ['Progress', ''],
     ['Games', s.activeGames.length ? String(s.activeGames.length) : ''],

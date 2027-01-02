@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { TOLERANCE, whiteScore, winPct } from '../core/analyze'
 import { candidates, crowd, ENOUGH, pickOf, short, type Record } from '../core/popular'
-import { likelyReplies } from '../core/model'
+import { replyOdds } from '../core/model'
 import { numbered, play, toSan } from '../core/position'
 import type { Color, EngineLine, Live, PublicMove } from '../core/types'
 import { bandOf, STRONG } from '../services/explorer'
@@ -165,7 +165,7 @@ export function MoveChoices({ position, ply, color, yours, live, check, onPick }
   const s = useStore()
   const { strong, masters, busy, failed, retry } = usePublic(position, !yours)
   /** How likely each of the opponent's replies is. Left out until Lichess has answered. */
-  const odds = yours || (s.publicReady && !s.publicLookup(position)) ? [] : likelyReplies(s.model(color), position, s.publicLookup, s.settings.drill)
+  const odds = yours || (s.publicReady && !s.publicLookup(position)) ? [] : replyOdds(s.model(color), position, s.publicLookup)
   const [longFor, setLongFor] = useState('')
   const best = check && live?.key === position ? live.lines : []
   const every = candidates({
@@ -187,8 +187,7 @@ export function MoveChoices({ position, ply, color, yours, live, check, onPick }
   const top = masters?.length ? crowd(masters, color) : undefined
   const chance = new Map(odds.map((o) => [o.uci, o.chance]))
   /** The games behind the chances. */
-  const faced = odds.reduce((n, o) => n + o.ownGames, 0) +
-    (odds.some((o) => o.publicShare !== null) ? (s.publicLookup(position) ?? []).reduce((n, m) => n + m.games, 0) : 0)
+  const faced = odds.reduce((n, o) => n + o.games, 0)
   const pv = best[0] ? toSan(position, best[0].pv) : []
 
   /** Too few master games to tell you anything. */
@@ -249,7 +248,7 @@ export function MoveChoices({ position, ply, color, yours, live, check, onPick }
         <More label="What this means">
           {yours && <><p><b>Good pick</b>: Stockfish finds it about as good as its best move, at least 1 in 10 play it, and it doesn't score clearly below average here.</p>
           <p><b>Risky but works</b>: it costs something by Stockfish, but people who play it clearly do better than average, as with many gambits. Learn it well if you choose it.</p></>}
-          {!yours && odds.length > 0 && <p><b>Chance</b>: how likely you are to face each reply. {odds[0].publicShare === null ? `It comes from your own games, as there are none from Lichess${s.publicReady ? ' here' : ' without a token'}.` : `It comes from Lichess players rated ${s.publicBand}, which is near your rating, and not from your own games.`}</p>}
+          {!yours && odds.length > 0 && <p><b>Chance</b>: how likely you are to face each reply. {odds[0].from === 'own' ? `It comes from your own games, as there are none from Lichess${s.publicReady ? ' here' : ' without a token'}.` : `It comes from Lichess players rated ${s.publicBand}, which is near your rating, and not from your own games.`}</p>}
           <p>Under <b>Stockfish</b>, the top figure is the position after the move, in pawns. Plus is better for White.</p>
           <p>The count under a heading is how many games reached this position. Columns with fewer than {ENOUGH} are faded, as their figures could be down to luck.</p>
           <p>Under the others, it is how many play the move.{yours && ' The bar shows wins, draws and losses for your side, left to right. Moves with fewer than 30 games say how many, as in won 40% of 10.'}</p>

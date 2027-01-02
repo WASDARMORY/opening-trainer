@@ -39,6 +39,8 @@ export function DrillPanel({ mode }: { mode: Mode }) {
         </fieldset>
       )}
 
+      <Opponents review={mode === 'review'} />
+
       <Switch label="Show the eval bar" on={d.evalBar} set={(evalBar) => void s.saveDrill({ evalBar })} />
 
       <More label="More options">
@@ -57,24 +59,32 @@ export function DrillPanel({ mode }: { mode: Mode }) {
             {mode === 'review' ? (
               <Switch label="Stop when today's are done" on={d.dueOnly} set={(dueOnly) => void s.saveDrill({ dueOnly })} />
             ) : (
-              <Switch label="Keep going with Stockfish" on={d.keepGoing} hint="After your games run out"
+              <Switch label="Keep going with Stockfish" on={d.keepGoing} hint="Once nobody's games go further"
                 set={(keepGoing) => void s.saveDrill({ keepGoing })} />
             )}
-          </fieldset>
-
-          <fieldset>
-            <legend>{mode === 'review' ? 'Count how often from' : 'Opponent plays from'}</legend>
-            {/* One source always stays on. */}
-            <Switch label="My games" on={d.ownGames}
-              set={(on) => void s.saveDrill({ ownGames: on, publicGames: on ? d.publicGames : true })} />
-            <Switch label="Public games" on={d.publicGames}
-              hint={s.publicNotice || (s.publicReady ? 'Lichess players near your rating' : 'Needs a Lichess token, in Settings')}
-              set={(on) => void s.saveDrill({ publicGames: on, ownGames: on ? d.ownGames : true })} />
-            <Switch label="Recent games count more" on={d.recent} disabled={!d.ownGames}
-              set={(recent) => void s.saveDrill({ recent })} />
           </fieldset>
         </div>
       </More>
     </div>
+  )
+}
+
+/** Whose games the replies come from, and the rating of yours that decides it. */
+function Opponents({ review }: { review: boolean }) {
+  const s = useStore()
+  const { rating } = s
+  return (
+    <fieldset className="opponents">
+      <legend>Opponents</legend>
+      <p>
+        <span>Your rating</span> <strong>{rating ? rating.value : 'Not known'}</strong>
+        <span>{s.publicReady ? 'They play like' : 'They would play like'}</span> <strong>{s.publicBand} on Lichess</strong>
+      </p>
+      <p className="muted small">
+        {rating ? `Your average on Chess.com over your last ${rating.games === 1 ? 'game' : `${rating.games} games`}. Lichess ratings run about 200 higher.` : 'None of your games has a rating, so this assumes 1200.'}
+        {!s.publicReady ? ' Until you connect Lichess in Settings, this goes by your own games.' : review ? ' This decides how often you face a position.' : ''}
+      </p>
+      {s.publicNotice && <p className="muted small">{s.publicNotice}</p>}
+    </fieldset>
   )
 }

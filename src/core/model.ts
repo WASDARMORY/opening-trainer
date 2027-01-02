@@ -3,8 +3,6 @@ import { statusOf, weakness, type Status } from './srs'
 import type { Color, DrillSettings, Entry, Factors, Game, Mistake, PublicMove } from './types'
 
 const HALF_LIFE = 90 * 86_400_000
-/** Your own games count for as much as public ones once you've seen a position this often. */
-export const PUBLIC_WEIGHT = 10
 /** Smallest share a rare but costly position gets in a drill. */
 const RARE_SHARE = 0.03
 
@@ -84,62 +82,31 @@ export interface Odds {
   next: string
   /** Chance of facing this move, 0-1. */
   chance: number
-  ownGames: number
-  ownShare: number | null
-  publicShare: number | null
+  /** How many games it was played in. */
+  games: number
+  /** Whose games those are. */
+  from: 'lichess' | 'own'
 }
 
 export type PublicLookup = (key: string) => PublicMove[] | undefined
 
-export type Sources = Pick<DrillSettings, 'ownGames' | 'publicGames' | 'recent'>
-
 /**
- * How likely each opponent reply is in one position. With both sources on, public
- * games fill in while your own data is thin and fade out as you play more.
+ * How likely each opponent reply is in one position: as often as Lichess players near your
+ * rating play it, so a few games of yours can't tip it. Yours only stand in, recent ones
+ * counting for more, where there is nothing from Lichess.
  */
-export function replyOdds(model: Model, key: string, pub: PublicLookup, s: Sources): Odds[] {
-  const own = s.ownGames ? [...(model.nodes.get(key)?.moves.values() ?? [])] : []
-  const open = s.publicGames ? (pub(key) ?? []) : []
-  const size = (m: MoveStat) => (s.recent ? m.recent : m.games)
-  const ownTotal = own.reduce((n, m) => n + size(m), 0)
-  const openTotal = open.reduce((n, m) => n + m.games, 0)
-  if (!ownTotal && !openTotal) return []
-
-  const k = openTotal ? PUBLIC_WEIGHT : 0
-  const out = new Map<string, Odds>()
-  for (const m of own) {
-    out.set(m.uci, {
-      uci: m.uci, san: m.san, next: m.next,
-      chance: size(m) / (ownTotal + k),
-      ownGames: m.games, ownShare: size(m) / ownTotal, publicShare: openTotal ? 0 : null,
-    })
-  }
-  for (const m of open) {
-    const share = m.games / openTotal
-    const chance = (k * share) / (ownTotal + k)
-    const seen = out.get(m.uci)
-    if (seen) {
-      seen.chance += chance
-      seen.publicShare = share
-      continue
-    }
-    const next = play(key, m.uci)
-    if (!next) continue
-    out.set(m.uci, {
-      uci: m.uci, san: m.san, next: next.key, chance,
-      ownGames: 0, ownShare: ownTotal ? 0 : null, publicShare: share,
-    })
-  }
-  return [...out.values()].sort((a, b) => b.chance - a.chance)
-}
-
-/**
- * How likely the opponent's replies are for choosing what to learn: from Lichess alone, so a few
- * games of yours can't tip them. Yours only stand in where there is nothing from Lichess.
- */
-export function likelyReplies(model: Model, key: string, pub: PublicLookup, s: Sources): Odds[] {
-  const open = replyOdds(model, key, pub, { ...s, ownGames: false, publicGames: true })
-  return open.length ? open : replyOdds(model, key, pub, { ...s, ownGames: true, publicGames: false })
+export function replyOdds(model: Model, key: string, pub: PublicLookup): Odds[] {
+  const open = pub(key) ?? []
+  const total = open.reduce((n, m) => n + m.games, 0)
+  const own = [...(model.nodes.get(key)?.moves.values() ?? [])]
+  const recent = own.reduce((n, m) => n + m.recent, 0)
+  const odds = total
+    ? open.flatMap((m): Odds[] => {
+        const next = play(key, m.uci)?.key
+        return next ? [{ uci: m.uci, san: m.san, next, chance: m.games / total, games: m.games, from: 'lichess' }] : []
+      })
+    : own.map((m): Odds => ({ uci: m.uci, san: m.san, next: m.next, chance: m.recent / recent, games: m.games, from: 'own' }))
+  return odds.sort((a, b) => b.chance - a.chance)
 }
 
 export type EntryLookup = (id: string) => Entry | undefined
@@ -166,7 +133,6 @@ export function reachChances(
   model: Model,
   entries: EntryLookup,
   pub: PublicLookup,
-  s: Sources,
   maxPly = 30,
 ): Map<string, number> {
   const total = new Map<string, number>()
@@ -176,7 +142,7 @@ export function reachChances(
     for (const [key, p] of level) {
       total.set(key, (total.get(key) ?? 0) + p)
       const moves =
-        turnOf(key) === model.color ? yourMoves(model, key, entries) : replyOdds(model, key, pub, s)
+        turnOf(key) === model.color ? yourMoves(model, key, entries) : replyOdds(model, key, pub)
       for (const m of moves) {
         const q = p * m.chance
         if (q > 1e-4) next.set(m.next, (next.get(m.next) ?? 0) + q)
@@ -280,13 +246,15 @@ export function playedOpenings(games: Game[], color: Color): { family: string; g
 
 /**
  * Keeps only the replies that led to the picked openings in your games. Once in one of
- * them, or when no reply leads there, all of them are kept.
+ * them, or when no reply leads there, all of them are kept. Yours are the replies from your own
+ * games, for when the usual ones leave out the way there.
  */
-export function towards(odds: Odds[], path: string[], picked: string[], games: Game[]): Odds[] {
+export function towards(odds: Odds[], path: string[], picked: string[], games: Game[], yours: Odds[] = []): Odds[] {
   const ours = (keys: string[]) => openingsAlong(keys).some((o) => picked.includes(o))
   if (!picked.length || ours(path)) return odds
   const known = new Set(games.filter((g) => ours(g.keys)).flatMap((g) => g.keys))
-  const kept = odds.filter((o) => known.has(o.next))
+  const leads = (all: Odds[]) => all.filter((o) => known.has(o.next))
+  const kept = leads(odds).length ? leads(odds) : leads(yours)
   const total = kept.reduce((n, o) => n + o.chance, 0)
   return total ? kept.map((o) => ({ ...o, chance: o.chance / total })) : odds
 }

@@ -72,6 +72,11 @@ try {
   const shot = (name) => shots && page.screenshot({ path: `${shots}/${device}-${name}.png` })
   const tab = async (name) => {
     const bar = page.getByRole('navigation')
+    // The list of mistakes opens from the recap
+    if (name === 'Mistakes') {
+      await bar.getByRole('button', { name: 'Recap' }).click()
+      return page.getByRole('button', { name: 'All mistakes' }).click()
+    }
     if (name !== 'Settings') return bar.getByRole('button', { name }).click()
     if (phone) await bar.getByRole('button', { name: 'Home' }).click()
     await page.getByRole('button', { name: 'Settings' }).click()
@@ -123,7 +128,7 @@ try {
   await page.goto(server.resolvedUrls.local[0])
   await page.getByRole('heading', { name: 'Opening Trainer', level: 2 }).waitFor()
   check((await page.locator('.home .tile-button').count()) === 0, 'a first visit asks for games, with nothing else in the way')
-  for (const t of ['Drill', 'Mistakes', 'Progress']) {
+  for (const t of ['Drill', 'Recap', 'Progress']) {
     await tab(t)
     await page.getByRole('button', { name: 'Import games' }).click()
     await page.getByLabel('Chess.com username').waitFor()
@@ -395,24 +400,19 @@ try {
   check(true, 'playing on comes back to the drill where you left it')
 
   // Settings that change the weighting
-  const own = page.getByRole('switch', { name: 'My games' })
-  const pub = page.getByRole('switch', { name: 'Public games' })
   await page.getByRole('button', { name: 'Drill options' }).click()
   await shot('options')
   await page.getByText('More options').click()
-  await pub.click()
-  await own.click()
   await shot('options-more')
-  check((await pub.isChecked()) && !(await own.isChecked()), 'turning off the last source switches to the other one')
-  await own.click()
-  await pub.click()
+  const who = page.getByRole('group', { name: 'Opponents' })
+  check(/Your rating\s*12\d\d/.test(await who.innerText()) && (await who.innerText()).includes('1400–1800 on Lichess') && (await who.innerText()).includes('goes by your own games'), 'the options show your rating, who opponents play like, and that Lichess is not connected')
 
   const showBar = page.getByRole('switch', { name: 'Show the eval bar' })
   await showBar.click()
   check((await bar.count()) === 0, 'eval bar can be hidden')
   await showBar.click()
 
-  // Play the line, from your own games only
+  // Play the line, from your own games as Lichess isn't connected
   await page.getByRole('button', { name: 'Play all' }).click()
   await page.getByRole('button', { name: 'White', exact: true }).click()
   await page.getByRole('button', { name: 'Close' }).click()
@@ -428,7 +428,7 @@ try {
   check(o.e5 > 50 && o.c5 < 35 && o.c6 < 20 && !('e6' in o), `own games only: ${JSON.stringify(o)}`)
   await shot('line')
 
-  // With public games as well
+  // Once it is, from Lichess alone
   await tab('Settings')
   await page.getByText('Set up', { exact: true }).click()
   await page.getByLabel('Lichess token').fill('secret')
@@ -437,23 +437,15 @@ try {
   await tab('Drill')
   await page.getByRole('button', { name: 'Play the line' }).click()
   await begin()
-  await options(() => pub.click())
   await move('e2', 'e4')
   await page.getByText('Your move').waitFor()
   o = await odds()
-  check(asked.lichess > 0 && o.e6 > 0, `blended with public games: ${JSON.stringify(o)}`)
-  await options(() => own.click())
-  await page.getByRole('button', { name: /Restart|Next line/ }).click()
-  await page.getByText('Play your first move').waitFor()
-  await move('e2', 'e4')
-  await page.getByText('Your move').waitFor()
-  o = await odds()
-  check(o.e5 === 40 && o.c5 === 35 && o.e6 === 25, `public games only: ${JSON.stringify(o)}`)
+  check(asked.lichess > 0 && o.e5 === 40 && o.c5 === 35 && o.e6 === 25, `Lichess players only: ${JSON.stringify(o)}`)
 
   // As Black the opponent moves first, even when restarted at once
   await options(async () => {
     await page.getByRole('button', { name: 'Black', exact: true }).click()
-    await own.click()
+    check(!(await who.innerText()).includes('your own games'), 'and the options no longer mention your own games')
   })
   await page.getByRole('button', { name: /Restart|Next line/ }).click()
   await has('e4', 'wP')
@@ -869,7 +861,7 @@ try {
   check(await unread.getByRole('button', { name: 'Check now' }).isVisible(), 'the main menu offers to finish checking')
   check((await unread.getByText('Ready once your games are checked').count()) === 2, 'and does not claim there is nothing to review')
   if (shots) await unread.screenshot({ path: `${shots}/${device}-unchecked-home.png` })
-  for (const t of ['Drill', 'Mistakes', 'Progress']) {
+  for (const t of ['Drill', 'Recap', 'Progress']) {
     await unread.getByRole('navigation').getByRole('button', { name: t }).click()
     await unread.getByRole('heading', { name: "Your games aren't checked yet" }).waitFor()
     if (t === 'Drill') await unread.getByRole('button', { name: 'Review', exact: true }).click()

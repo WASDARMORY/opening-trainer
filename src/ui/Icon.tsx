@@ -1,7 +1,7 @@
 const PATHS = {
   Home: 'M4 11l8-7 8 7M6 9.5V20h12V9.5M10 20v-6h4v6',
   Drill: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8M12 12h.01',
-  Mistakes: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M9 9l6 6M15 9l-6 6',
+  Recap: 'M9 3h6v4H9zM15 5h4v16H5V5h4M9 14l2 2 4-5',
   Repertoire: 'M6 4v16M6 8h6a4 4 0 0 1 4 4v1M6 4h.01M13 11l3 3 3-3M16 20h.01',
   Progress: 'M5 20v-7M12 20V5M19 20v-11',
   Games: 'M4 6h16M4 12h16M4 18h10',

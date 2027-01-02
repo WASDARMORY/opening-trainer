@@ -12,14 +12,13 @@ const line = (start: number, text: string): BuiltLine => {
   return { ...l, id: lineId(l), createdAt: 0, before: {} }
 }
 const after = (...sans: string[]) => sans.reduce((key, san) => play(key, san)!.key, START)
-const own = { ownGames: true, publicGames: false, recent: false }
 const vienna = line(3, 'e4 e5 Nc3 Nf6 f4 d5 fxe5 Nxe4 Nf3 Be7 d4')
 const games = [
   ...Array.from({ length: 3 }, () => game('1. e4 e5 2. Nc3 Nf6 3. f4 d5 4. fxe5 Nxe4 5. Nf3 Nc6 6. d3')),
   ...Array.from({ length: 2 }, () => game('1. e4 e5 2. Nc3 Nc6 3. Bc4 Nf6 4. d3')),
   game('1. e4 c5 2. Nf3 d6 3. d4 cxd4'),
 ]
-const gaps = (lines: BuiltLine[], entries = new Map<string, Entry>()) => findGaps(buildModel(games, 'w', NOW), lines, (id) => entries.get(id), () => undefined, own)
+const gaps = (lines: BuiltLine[], entries = new Map<string, Entry>()) => findGaps(buildModel(games, 'w', NOW), lines, (id) => entries.get(id), () => undefined)
 const entry = (key: string, uci: string): Entry => ({
   id: entryId('w', key), color: 'w', key, uci, san: play(key, uci)!.san, source: 'manual', accepted: [], line: [], card: newCard(NOW), history: [], createdAt: NOW,
 })

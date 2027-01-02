@@ -1,5 +1,5 @@
 import { fullLength, MIN_MOVES, setBy, type SetMove } from './lines'
-import { priorityOf, likelyReplies, unfamiliar, yourMoves, type EntryLookup, type Item, type Model, type PublicLookup, type Sources } from './model'
+import { priorityOf, replyOdds, unfamiliar, yourMoves, type EntryLookup, type Item, type Model, type PublicLookup } from './model'
 import { entryId, nameOpening, openingsAlong, play, START, turnOf } from './position'
 import { statusOf } from './srs'
 import type { BuiltLine, Color, Game } from './types'
@@ -26,7 +26,7 @@ const RARE = 0.005
  * The first positions without a move you set, as games usually go, most often reached first.
  * Yours are the moves you set, or your habits before that; the opponent's are the usual replies.
  */
-export function findGaps(model: Model, lines: BuiltLine[], entries: EntryLookup, pub: PublicLookup, s: Sources): Gap[] {
+export function findGaps(model: Model, lines: BuiltLine[], entries: EntryLookup, pub: PublicLookup): Gap[] {
   const { color } = model
   const set = new Map<string, Set<string>>()
   /** The moves your lines start with. Those aren't set, but you did cover them. */
@@ -66,7 +66,7 @@ export function findGaps(model: Model, lines: BuiltLine[], entries: EntryLookup,
   for (let ply = 0; ply < fullLength(color, MIN_MOVES) && level.size; ply++) {
     const next = new Map<string, At>()
     for (const [key, { reach, ucis }] of level) {
-      const moves = turnOf(key) === color ? mine(key, ply) : likelyReplies(model, key, pub, s)
+      const moves = turnOf(key) === color ? mine(key, ply) : replyOdds(model, key, pub)
       if (!moves) {
         meet(found, key, reach, ucis)
         continue

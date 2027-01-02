@@ -48,7 +48,7 @@ the reply, and pale green for the move after. It keeps looking deeper for up to 
 and the rating of your last move follows what it finds. **Take back** undoes your move and the reply to it. On your turn, **Your options** sets Stockfish's rating of each move beside how often masters and strong
 amateurs (Lichess 2000–2500) choose it and how they do with it. A *Good pick* is sound, common and doesn't score clearly below average.
 On your opponent's turn it shows how often they play each reply, next to your chance of facing it.
-That chance, like the ones in **Gaps**, comes from Lichess players near your rating alone. Your own games only stand in where there is nothing from Lichess.
+That chance, like the ones in **Gaps**, comes from Lichess players near your rating.
 Under each heading is how many games its figures come from; with fewer than 30, the column is faded.
 A move with fewer than 30 says how many next to its win rate, as in *won 40% of 10*, and is never a pick.
 *Risky but works* marks moves Stockfish likes less that people still do clearly better with.
@@ -61,9 +61,9 @@ around for that line or position; the next one starts from your side again.
 **Positions, not move orders.** Everything is stored by position, so transpositions share
 one answer.
 
-**Reply odds.** Your own games decide how often you face each reply. When public games are
-on, they count as about 10 extra games per position, so they matter most where you have
-little data.
+**Reply odds.** You face each reply as often as Lichess players near your rating play it. That
+rating is your average over your newest 30 games, shown in the drill options. Your own games stand in
+only where there is nothing from Lichess, or without a token.
 
 **Drills.**
 
@@ -83,17 +83,22 @@ The drill page opens on what to run and its options. Nothing starts until you pr
   opens the line builder at that point, where you can choose to set the moves before it too, and the drill waits until you are done.
   **Play on** starts a line from the position you just solved.
 
-The options, also behind the button above the board, set the color, openings and length. **More options** there switches the opponent source (your games, public games or both)
-and what gets priority: how often you face it, how costly your mistake is, how poorly you
+The options, also behind the button above the board, set the color, openings and length. **More options** there switches
+what gets priority: how often you face it, how costly your mistake is, how poorly you
 know it. Each mode keeps its own priorities. The eval bar can be hidden there too. After a
 mistake, it shows the position your move would have led to.
+
+**Recap.** Each of your games with an opening mistake, newest first, to play through from the first move. The
+opponent plays what they played. Get past your mistake and the game leaves the list for good; go wrong
+anywhere and it shows the correct line, and the game comes round again. Any good move is right, unless you
+set another there. Games that went the same way are played once. *All mistakes* lists them by position.
 
 **Explanations.** Once you find the right move, one sentence says what it does on the board. After a mistake, **Show why** plays Stockfish's line out on the board. The
 reset button returns to the position, and the arrows, on screen or on the keyboard, step through by hand. The reasons shown are only facts checked against that line: checkmate, undefended pieces,
 double attacks, lost material and lost castling. When there is no such fact, the app says so
 instead of guessing. The reasons come from `src/core/explain.ts`, tested on well-known traps.
 
-**Browsing.** *Browse moves on the board*, at the end of the **Repertoire** page, lets you go through any line, and choose the moves the drills should use. Positions opened from **Games** and **Mistakes** use the same board. With *Auto-reply* on, the opponent answers each of your moves
+**Browsing.** *Browse moves on the board*, at the end of the **Repertoire** page, lets you go through any line, and choose the moves the drills should use. Positions opened from **Games** and the list of mistakes use the same board. With *Auto-reply* on, the opponent answers each of your moves
 by the same odds as the drills. Step back to pick a different reply. The cross next to a move you chose takes it back.
 
 **Progress.** How many of your games have an opening mistake, how far you get before the first

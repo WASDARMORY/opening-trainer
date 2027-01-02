@@ -9,6 +9,7 @@ import {
 import { findGaps, leftLine, savedItems, type Gap, type Left } from '../core/coverage'
 import { covers, lineId, opensLine, setAt, setBy, type SetMove, togglePin } from '../core/lines'
 import { gameFromPgn, splitPgn } from '../core/pgn'
+import { recapOf } from '../core/recap'
 import { entryId, fenOf, play, toSan, turnOf } from '../core/position'
 import { grade, newCard, reviewFromGame } from '../core/srs'
 import {
@@ -497,11 +498,10 @@ class Store {
   async reply(color: Color, path: string[], follow = false): Promise<Reply | null> {
     const key = path.at(-1)!
     const { drill, threshold } = this.settings
-    if (drill.publicGames)
-      await Promise.race([this.getPublic(key, 'near', { soon: true }).catch(() => {}), new Promise((r) => setTimeout(r, LOOKUP_WAIT))])
+    await Promise.race([this.getPublic(key, 'near', { soon: true }).catch(() => {}), new Promise((r) => setTimeout(r, LOOKUP_WAIT))])
     const model = this.model(color)
     const items = this.items().filter((i) => i.entry.color === color)
-    const all = lineOdds(replyOdds(model, key, this.publicLookup, drill), items, model, drill, threshold)
+    const all = lineOdds(replyOdds(model, key, this.publicLookup), items, model, drill, threshold)
     const set = this.setMoves(color, key)
     // Taking turns gets through all of your lines.
     const fromLines = (): Reply => {
@@ -509,7 +509,7 @@ class Store {
       return { uci: next.uci, odds: all, set: true }
     }
     if (follow && set.length) return fromLines()
-    const odds = towards(all, path, pickedFor(drill, color), this.activeGames.filter((g) => g.color === color))
+    const odds = towards(all, path, pickedFor(drill, color), this.activeGames.filter((g) => g.color === color), replyOdds(model, key, () => undefined))
     if (odds.length) return { uci: odds[pickWeighted(odds.map((o) => o.chance))].uci, odds }
     const move = drill.keepGoing ? await this.engineReply(key) : null
     if (move) return { uci: move.uci, odds: [] }
@@ -696,7 +696,7 @@ class Store {
 
   reach(color: Color): Map<string, number> {
     return this.derive(`reach-${color}`, () =>
-      reachChances(this.model(color), this.lookup, this.publicLookup, this.settings.drill),
+      reachChances(this.model(color), this.lookup, this.publicLookup),
     )
   }
 
@@ -706,6 +706,23 @@ class Store {
         .flatMap((c) => listItems(this.model(c), this.lookup, this.reach(c), (key, uci) => this.chose(c, key, uci)))
         .sort((a, b) => b.priority - a.priority),
     )
+  }
+
+  /** Your games to play through again. */
+  recap() {
+    return this.derive('recap', () => {
+      const live = new Map(this.items().map((i) => [i.entry.id, new Set(i.correction.mistakes.map((m) => m.mistake.uci))]))
+      return recapOf(this.activeGames, (g) => !!live.get(entryId(g.color, g.analysis!.mistake!.key))?.has(g.analysis!.mistake!.uci))
+    })
+  }
+
+  /** Takes games off that list, once you have got them right. */
+  async finishRecap(games: Game[]) {
+    await this.putGames(games.flatMap(({ id }) => {
+      const g = this.games.get(id)
+      return g?.analysis?.mistake ? [{ ...g, recapped: g.analysis.mistake.key }] : []
+    }))
+    this.changed()
   }
 
   /**
@@ -726,7 +743,7 @@ class Store {
   gaps(): Gap[] {
     return this.derive('gaps', () =>
       (['w', 'b'] as const)
-        .flatMap((c) => findGaps(this.model(c), this.lines, this.lookup, this.publicLookup, this.settings.drill))
+        .flatMap((c) => findGaps(this.model(c), this.lines, this.lookup, this.publicLookup))
         .sort((a, b) => b.reach - a.reach),
     )
   }
@@ -753,11 +770,16 @@ class Store {
     return !!this.settings.lichessToken.trim()
   }
 
-  private get ratings(): number[] {
-    return this.derive('ratings', () => {
+  /** Your average rating over your newest games, and how many those are. Null when no game has one. */
+  get rating(): { value: number; games: number } | null {
+    return this.derive('rating', () => {
       const recent = this.activeGames.slice(0, 30).map((g) => g.userRating).filter(Boolean)
-      return bucketsFor(recent.reduce((a, b) => a + b, 0) / (recent.length || 1))
+      return recent.length ? { value: Math.round(recent.reduce((a, b) => a + b, 0) / recent.length), games: recent.length } : null
     })
+  }
+
+  private get ratings(): number[] {
+    return bucketsFor(this.rating?.value ?? 0)
   }
 
   /** The Lichess ratings that count as near yours. */

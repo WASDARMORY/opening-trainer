@@ -72,6 +72,7 @@ export function Mistakes({ start, only, importGames, back, open }: Props) {
 
   return (
     <>
+      <div className="bar-row"><button className="crumb" onClick={back}><Icon name="back" /> {start ? 'Games' : only ? 'Progress' : 'Recap'}</button></div>
       <div className="bar-row">
         <Choice label="Color" value={color} set={(v) => set({ color: v, shown: PAGE })} options={[['both', 'Both'], ['w', 'White'], ['b', 'Black']]} />
         <select aria-label="Opening" value={families.includes(family) ? family : ''} onChange={(e) => set({ family: e.target.value, shown: PAGE })}>
