@@ -1,10 +1,9 @@
 import { Chess } from 'chess.js'
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { covers, development, fullLength, GOOD_MOVES, MAX_MOVES, MIN_MOVES } from '../core/lines'
-import { replyOdds } from '../core/model'
 import { fenOf, play, START, turnOf } from '../core/position'
 import type { Color } from '../core/types'
-import { store, useStore } from '../services/store'
+import { useStore } from '../services/store'
 import { Board } from './Board'
 import { lineArrows, MoveCheck, useLive } from './LiveEngine'
 import { focus, OpeningName, plural, Switch } from './parts'
@@ -36,10 +35,9 @@ function Development({ position, color }: { position: string; color: Color }) {
 /** Play both sides from an opening for as long as you like, within limits, then save it. */
 export function Builder({ plan: { color, opening, lead, sans: saved, atEnd, whole }, done }: { plan: Plan; done: () => void }) {
   const s = useStore()
-  const { evalBar, liveEngine, publicGames } = s.settings.drill
+  const { evalBar, liveEngine } = s.settings.drill
   const [sans, setSans] = useState(saved ?? lead)
   const [include, setInclude] = useState(false)
-  const [, redraw] = useState(0)
   const start = lead.length
   const walk = useWalk('build', START, sans, start, atEnd ? sans.length : start)
   const flip = useFlip()
@@ -61,20 +59,6 @@ export function Builder({ plan: { color, opening, lead, sans: saved, atEnd, whol
   const have = ready && s.lines.some((l) => covers(l, line))
   const long = over || at >= fullLength(color, GOOD_MOVES)
 
-  const wantPublic = !yours && !over && publicGames
-  useEffect(() => {
-    if (!wantPublic) return
-    let current = true
-    // Stepping through moves doesn't look up every one.
-    const timer = setTimeout(() => {
-      void store.getPublic(key, 'near', { soon: true, wanted: () => current }).then(() => redraw((n) => n + 1)).catch(() => {})
-    }, 300)
-    return () => {
-      current = false
-      clearTimeout(timer)
-    }
-  }, [key, wantPublic])
-
   // Your latest move is rated, so you know before you set it. It stays your choice.
   const mine = [at - 1, at - 2].find((i) => i >= start && turnOf(keys[i]) === color)
   const add = (move: string) => {
@@ -88,8 +72,6 @@ export function Builder({ plan: { color, opening, lead, sans: saved, atEnd, whol
     walk.go(start)
     scrollTo({ top: 0 })
   }
-
-  const odds = yours || over ? [] : replyOdds(s.model(color), key, s.publicLookup, s.settings.drill)
 
   const check = mine !== undefined && !have && (
     <MoveCheck position={keys[mine]} uci={ucis[mine]} san={walk.sans[mine]} check={liveEngine} takeBack={() => walk.go(mine)} />
@@ -125,7 +107,7 @@ export function Builder({ plan: { color, opening, lead, sans: saved, atEnd, whol
         {/* On your turn you have seen this already, so the choices come first. */}
         {!yours && check}
         {playing && (
-          <MoveChoices position={key} ply={at} color={color} yours={yours} odds={odds} live={live} check={liveEngine} onPick={add} />
+          <MoveChoices position={key} ply={at} color={color} yours={yours} live={live} check={liveEngine} onPick={add} />
         )}
         {yours && check}
         {playing && <Switch label="Stockfish" on={liveEngine} set={(on) => void s.saveDrill({ liveEngine: on })} />}

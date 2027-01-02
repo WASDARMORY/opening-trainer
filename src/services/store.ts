@@ -18,7 +18,7 @@ import {
 import { fetchGames } from './chesscom'
 import { db } from './db'
 import { EnginePool, workerTransport } from './engine'
-import { bucketsFor, ExplorerError, fetchPublic, STRONG, type Who } from './explorer'
+import { bandOf, bucketsFor, ExplorerError, fetchPublic, STRONG, type Who } from './explorer'
 
 export interface Progress {
   label: string
@@ -743,6 +743,11 @@ class Store {
       const recent = this.activeGames.slice(0, 30).map((g) => g.userRating).filter(Boolean)
       return bucketsFor(recent.reduce((a, b) => a + b, 0) / (recent.length || 1))
     })
+  }
+
+  /** The Lichess ratings that count as near yours. */
+  get publicBand() {
+    return bandOf(this.ratings)
   }
 
   private publicId(key: string, who: Who) {
