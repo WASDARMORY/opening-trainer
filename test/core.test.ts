@@ -6,7 +6,7 @@ import { gameFromPgn, readMoves, splitPgn, timeClassOf } from '../src/core/pgn'
 import { entryId, play, START } from '../src/core/position'
 import { grade, INTERVALS, newCard, reviewFromGame, statusOf } from '../src/core/srs'
 import { DEFAULT_SETTINGS, type Entry, type PublicMove } from '../src/core/types'
-import { bucketsFor, readMoves as readPublic } from '../src/services/explorer'
+import { bucketsFor, onLichess, readMoves as readPublic } from '../src/services/explorer'
 import { fromApi } from '../src/services/chesscom'
 import { checked, DAY, game, NOW } from './helpers'
 
@@ -192,6 +192,11 @@ describe('spaced repetition', () => {
 describe('Lichess data', () => {
   it('picks rating bands and reads castling by SAN', () => {
     expect(bucketsFor(1250)).toEqual([1400, 1600])
+    // Around your level, not from it up, and without all the beginners unless you are one
+    expect(onLichess(750)).toBe(1200)
+    expect([500, 750, 900].map(bucketsFor)).toEqual([[1000, 1200], [1000, 1200], [1200, 1400]])
+    expect([300, 1900, 2400].map(bucketsFor)).toEqual([[0, 1000], [1800, 2000], [2200, 2500]])
+    expect(bucketsFor(0)).toEqual(bucketsFor(1200))
     expect(bucketsFor(3000)).toEqual([2500])
     const key = after('e4', 'e5', 'Nf3', 'Nc6', 'Bc4', 'Bc5')
     expect(readPublic(key, [{ san: 'O-O', white: 1, draws: 1, black: 1 }])).toEqual([

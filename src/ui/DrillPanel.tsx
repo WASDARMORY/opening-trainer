@@ -1,4 +1,5 @@
 import type { Factors } from '../core/types'
+import { onLichess } from '../services/explorer'
 import { useStore } from '../services/store'
 import { OpeningPicker } from './Openings'
 import { Choice, More, Switch } from './parts'
@@ -81,7 +82,7 @@ function Opponents({ review }: { review: boolean }) {
         <span>{s.publicReady ? 'They play like' : 'They would play like'}</span> <strong>{s.publicBand} on Lichess</strong>
       </p>
       <p className="muted small">
-        {rating ? `Your average on Chess.com over your last ${rating.games === 1 ? 'game' : `${rating.games} games`}. Lichess ratings run about 200 higher.` : 'None of your games has a rating, so this assumes 1200.'}
+        {rating ? `Your average on Chess.com over your last ${rating.games === 1 ? 'game' : `${rating.games} games`}. That is very roughly ${onLichess(rating.value)} on Lichess.` : 'None of your games has a rating, so this assumes 1200.'}
         {!s.publicReady ? ' Until you connect Lichess in Settings, this goes by your own games.' : review ? ' This decides how often you face a position.' : ''}
       </p>
       {s.publicNotice && <p className="muted small">{s.publicNotice}</p>}
