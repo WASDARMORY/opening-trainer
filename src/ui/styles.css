@@ -181,6 +181,11 @@ th:last-child, td:last-child { padding-right: 0; }
 .popular .move small span + span::before { content: ' · '; color: var(--muted); }
 .popular tr { height: 42px; }
 .popular thead tr { height: 0; }
+.popular th small { font-size: .72rem; font-weight: 400; white-space: nowrap; font-variant-numeric: tabular-nums; }
+/* Too few games to go by. */
+.popular td.thin { color: var(--muted); font-weight: 400; }
+.popular td.thin .wdl { opacity: .5; }
+.popular th.thin small { color: var(--ink); background: var(--warn-bg); border-radius: 4px; padding: 0 3px; margin-left: -3px; width: fit-content; }
 .popular .set { color: var(--accent); }
 .popular .risky { white-space: nowrap; color: var(--ink); background: var(--warn-bg); border-radius: 4px; padding: 0 3px; margin-left: -3px; }
 .popular .cost, .crowd { font-weight: 600; white-space: nowrap; }
@@ -438,6 +443,7 @@ summary { cursor: pointer; color: var(--accent); padding: 6px 0; }
 @media (max-width: 350px) {
   .bar-row .choice button { padding-inline: 4px; font-size: .84rem; }
   .theirs th { font-size: .7rem; }
+  .theirs .unit { display: none; }
   .theirs th, .theirs td { padding-right: 4px; }
   .theirs .wdl { max-width: 44px; }
   .opening-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px 10px; }

@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { candidates, crowd, pickOf } from '../src/core/popular'
+import { candidates, crowd, pickOf, short } from '../src/core/popular'
 import { bandOf } from '../src/services/explorer'
 
 const move = (san: string, white: number, draws: number, black: number) => ({ uci: san, san, games: white + draws + black, white, black })
@@ -39,4 +39,8 @@ it('lists set, own, engine and popular moves, the most played first', () => {
 
 it('names the ratings covered', () => {
   expect([bandOf([1400, 1600]), bandOf([2500])]).toEqual(['1400–1800', '2500 and up'])
+})
+
+it('writes numbers of games short, never rounding up', () => {
+  expect([0, 9, 940, 999, 1000, 2050, 8538, 9999, 34_941, 999_999, 1_368_125].map(short)).toEqual(['0', '9', '940', '999', '1k', '2k', '8.5k', '9.9k', '34k', '999k', '1.3M'])
 })

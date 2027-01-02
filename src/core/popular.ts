@@ -22,6 +22,13 @@ export const ENOUGH = 30
 /** A move this common has been tried and tested. */
 const COMMON = 0.1
 
+/** A number of games in a few characters: 940, 8.5k, 34k, 1.4M. Rounded down, so it never claims more. */
+export function short(games: number): string {
+  const [size, unit] = games >= 1e6 ? [1e6, 'M'] : games >= 1000 ? [1000, 'k'] : [1, '']
+  const n = games / size
+  return (unit && n < 10 ? Math.floor(n * 10) / 10 : Math.floor(n)) + unit
+}
+
 const points = (r: { won: number; drew: number }) => r.won + r.drew / 2
 
 /** What a group of players does in a position, seen from the side to move. */
