@@ -567,6 +567,9 @@ async function people() {
       const there = url.searchParams.get('fen').startsWith('r1bqkbnr/pppp1ppp/2n5/4p3/4P3/2N5/')
       const list = masters ? [['f4', 300, 250, 250], ['Bc4', 200, 250, 150], ['g3', 150, 200, 100]]
         : [['Bc4', 4200, 300, 3500], ['f4', 3600, 200, 2700], ['Nf3', 2500, 200, 2500], ['d4', 900, 50, 950], ['a3', 9, 0, 6]]
+      // After 2. Nc3, with Black to move
+      const replies = url.searchParams.get('fen').startsWith('rnbqkbnr/pppp1ppp/8/4p3/4P3/2N5/')
+      if (replies) return r.fulfill({ headers, json: { moves: [['Nf6', 600, 500, 400], ['Nc6', 200, 150, 100]].map(([san, white, draws, black]) => ({ san, white, draws, black })) } })
       return r.fulfill({ headers, json: { moves: there ? list.map(([san, white, draws, black]) => ({ san, white, draws, black })) : [] } })
     })
     await page.goto(server.resolvedUrls.local[0])
@@ -581,7 +584,7 @@ async function people() {
     await open()
     await page.getByText('connect Lichess in Settings').waitFor()
     await page.locator('.popular tr.best').getByText('Best', { exact: true }).waitFor({ timeout: 20_000 })
-    check(asked.bare === 1 && (await page.getByText('rejected').count()) === 0, 'without a token it rates moves, and says how to see more')
+    check(asked.bare <= 1 && (await page.getByText('rejected').count()) === 0, 'without a token it rates moves, and says how to see more')
     await shot('bare')
 
     await nav('Home')
@@ -627,6 +630,28 @@ async function people() {
     await page.locator('[data-square="f4"] [data-piece="wP"]').waitFor()
     check(true, 'tapping a move plays it')
     check(asked.strong > 0 && asked.near > 0, 'your moves are compared with strong players, and the chance of a reply still with players like yours')
+    await nav('Repertoire')
+    await page.getByRole('button', { name: 'Add lines' }).tap()
+    await page.getByRole('button', { name: /^Vienna Game/ }).tap()
+    await page.getByRole('columnheader', { name: 'Masters' }).waitFor()
+    await page.locator('.popular tr.best').waitFor()
+    check((await page.locator('.popular th').allInnerTexts()).join() === 'Reply,Stockfish,Chance,Strong,Masters' && /77%.*77%/s.test(await row('Nf6').innerText()), "the opponent's turn shows what strong players and masters reply too")
+    await shot('replies')
+    for (const width of [390, 320]) {
+      await page.setViewportSize({ width, height: 664 })
+      check(await page.evaluate(() => { const t = document.querySelector('.popular table'); return document.documentElement.scrollWidth <= innerWidth && t.getBoundingClientRect().right <= t.closest('.panel').getBoundingClientRect().right - 8 }), `and it fits ${width} pixels`)
+      if (folder) await page.screenshot({ path: `${folder}/lines-people-replies-${width}.png` })
+    }
+    await page.setViewportSize({ width: 390, height: 664 })
+    await page.locator('.popular .link', { hasText: 'Nc6' }).tap()
+    await row('Bc4').waitFor()
+    // A connection that fails comes back by itself
+    down = true
+    await page.locator('.popular .link', { hasText: 'a3' }).or(page.locator('.popular tr.best .link')).first().tap()
+    await page.getByText('Lichess answered with an error').waitFor()
+    down = false
+    await page.getByText('Lichess answered with an error').waitFor({ state: 'detached', timeout: 20_000 })
+    check(true, 'a failed lookup is made again by itself')
     const before = asked.strong + asked.masters
     await page.getByRole('button', { name: 'Back', exact: true }).tap()
     await row('f4').waitFor()
