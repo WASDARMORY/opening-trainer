@@ -1,5 +1,6 @@
 import { useSyncExternalStore, type ReactNode } from 'react'
 import type { Odds } from '../core/model'
+import { short } from '../core/popular'
 import type { Status } from '../core/srs'
 import type { MoveSource } from '../core/types'
 import { Scene } from './Hero'
@@ -60,15 +61,12 @@ export const SOURCE: Record<MoveSource, string> = {
 }
 
 export function OddsTable({ odds, played, onPick }: { odds: Odds[]; played?: string; onPick?: (uci: string) => void }) {
-  const hasPublic = odds.some((o) => o.publicShare !== null)
-  const hasOwn = odds.some((o) => o.ownShare !== null)
   return (
     <table className="odds">
       <thead>
         <tr>
           <th>Reply</th><th>Chance</th>
-          {hasOwn && <th className="num">Your games</th>}
-          {hasPublic && <th className="num">Public</th>}
+          <th className="num">{odds[0]?.from === 'lichess' ? 'Lichess games' : 'Your games'}</th>
         </tr>
       </thead>
       <tbody>
@@ -78,8 +76,7 @@ export function OddsTable({ odds, played, onPick }: { odds: Odds[]; played?: str
             <td>
               <span className="bar"><i style={{ width: `${o.chance * 100}%` }} /></span> {pct(o.chance)}
             </td>
-            {hasOwn && <td className="num">{o.ownGames}</td>}
-            {hasPublic && <td className="num">{pct(o.publicShare ?? 0)}</td>}
+            <td className="num">{short(o.games)}</td>
           </tr>
         ))}
       </tbody>

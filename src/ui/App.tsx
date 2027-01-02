@@ -10,11 +10,12 @@ import { Icon, IconButton } from './Icon'
 import { Lines } from './Lines'
 import { PieceShapes } from './MiniBoard'
 import { Mistakes } from './Mistakes'
+import { Recap } from './Recap'
 import { Progress } from './Progress'
 import { Explore } from './Repertoire'
 import { SettingsView } from './SettingsView'
 
-const TABS = ['Home', 'Drill', 'Mistakes', 'Repertoire', 'Progress', 'Games'] as const
+const TABS = ['Home', 'Drill', 'Recap', 'Repertoire', 'Progress', 'Games'] as const
 /** Settings opens from the main menu, which leaves room for the rest on a phone. */
 export type Tab = (typeof TABS)[number] | 'Settings'
 export interface Spot {
@@ -32,6 +33,8 @@ interface View {
   seen: string
   /** An opening picked on the progress page. */
   only: { color: Color; family: string } | null
+  /** The list of all mistakes, opened from the recap. */
+  list?: boolean
 }
 const HOME: View = { tab: 'Home', mode: 'review', spot: null, seen: '', only: null }
 
@@ -46,7 +49,7 @@ function refresh() {
 
 export function App() {
   const s = useStore()
-  const [{ tab, mode, spot, seen, only }, setView] = useState(HOME)
+  const [{ tab, mode, spot, seen, only, list }, setView] = useState(HOME)
   const [broken, setBroken] = useState(false)
 
   useEffect(() => {
@@ -96,7 +99,7 @@ export function App() {
     const item = s.items().find((i) => i.correction.mistakes.some((m) => m.games.some((g) => g.id === game.id)))
     // A move you have since made your own is no longer in the list of mistakes.
     if (!item) return open({ color: game.color, sans: game.sans.slice(0, game.analysis!.mistake!.ply) })
-    go('Mistakes', { seen: item.entry.id })
+    go('Recap', { seen: item.entry.id })
   }
 
   return (
@@ -139,9 +142,9 @@ export function App() {
       <main className="page">
         {tab === 'Home' && <Home go={go} drill={(m) => go('Drill', { mode: m })} />}
         {tab === 'Drill' && <Drill start={mode} importGames={() => go('Home')} />}
-        {tab === 'Mistakes' && <Mistakes importGames={() => go('Home')} key={seen + (only ? only.color + only.family : '')} start={seen} only={only} back={() => history.back()} open={open} />}
+        {tab === 'Recap' && (!seen && !only && !list ? <Recap importGames={() => go('Home')} list={() => go('Recap', { list: true })} /> : <Mistakes importGames={() => go('Home')} key={seen + (only ? only.color + only.family : '')} start={seen} only={only} back={() => history.back()} open={open} />)}
         {tab === 'Repertoire' && (spot ? <Explore key={spot.color + spot.sans.join()} start={spot} back={() => go('Repertoire')} /> : <Lines />)}
-        {tab === 'Progress' && <Progress importGames={() => go('Home')} see={(color, family) => go('Mistakes', { only: { color, family } })} />}
+        {tab === 'Progress' && <Progress importGames={() => go('Home')} see={(color, family) => go('Recap', { only: { color, family } })} />}
         {tab === 'Games' && <Games see={see} open={open} />}
         {tab === 'Settings' && <SettingsView />}
       </main>

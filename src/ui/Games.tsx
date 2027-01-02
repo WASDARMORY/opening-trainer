@@ -10,7 +10,7 @@ import { Unchecked } from './NothingYet'
 import { Choice, plural } from './parts'
 
 /** Today, yesterday, or a date, with the year once it could be mistaken for a recent one. */
-const day = (time: number) => {
+export const day = (time: number) => {
   const d = new Date(time)
   const now = new Date()
   const yesterday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1)

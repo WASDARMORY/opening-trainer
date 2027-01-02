@@ -40,6 +40,8 @@ export interface Game {
   eco: string
   opening: string
   analysis?: Analysis
+  /** The position of the mistake you got right when playing this game again. */
+  recapped?: string
 }
 
 export interface Card {
@@ -134,9 +136,6 @@ export interface DrillSettings {
   color: Color | 'both'
   /** The only openings to play, as "w|Vienna Game". Empty means all of them. */
   openings: string[]
-  ownGames: boolean
-  publicGames: boolean
-  recent: boolean
   keepRare: boolean
   dueOnly: boolean
   /** Positions never drilled before that Review brings in each day. */
@@ -200,9 +199,6 @@ export const DEFAULT_SETTINGS: Settings = {
   drill: {
     color: 'both',
     openings: [],
-    ownGames: true,
-    publicGames: true,
-    recent: true,
     keepRare: true,
     dueOnly: true,
     newPerDay: 10,

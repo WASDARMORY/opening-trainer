@@ -746,7 +746,8 @@ async function sound() {
     await page.getByText('Correct', { exact: true }).waitFor()
     check((await page.getByText('Nc3 is a good move too').count()) === 1, 'a good move counts as right, though another is usual')
     await shot('fine')
-    await nav('Mistakes')
+    await nav('Recap')
+    await page.getByRole('button', { name: 'All mistakes' }).tap()
     await page.getByText('Ke2').first().waitFor()
     check((await page.getByText('Nc3').count()) === 0, 'and is no longer listed as a mistake')
     // The same for what an older version left on this device: the app checks that game again when it opens
@@ -772,8 +773,120 @@ async function sound() {
   await context.close()
 }
 
-if (process.env.ONLY === 'sound') await sound()
+/** Your own games, played again until each has gone right once. */
+async function recap() {
+  const context = await browser.newContext({ ...devices['iPhone 13'], serviceWorkers: 'block' })
+  const page = await context.newPage()
+  page.setDefaultTimeout(15_000)
+  const problems = []
+  page.on('pageerror', (e) => problems.push(String(e)))
+  const check = (ok, what) => {
+    if (!ok) throw new Error('FAILED: ' + what)
+    console.log('ok  recap: ' + what)
+  }
+  const game = (id, days, moves, ply) => {
+    const all = movesOf(moves)
+    const keys = [new Chess().fen(), ...all.map((m) => m.after)].map((f) => f.split(' ').slice(0, 4).join(' '))
+    const sans = all.map((m) => m.san), ucis = all.map((m) => m.from + m.to)
+    return { id, endTime: Date.now() - days * 86_400_000, timeClass: 'rapid', rated: true, color: 'w', opponent: id, userRating: 1215, result: 'loss', eco: '', opening: "King's Pawn Game", keys, sans, ucis,
+      analysis: { sig: '5/6/12/18', mistake: ply === undefined ? null : { ply, key: keys[ply], uci: ucis[ply], san: sans[ply], loss: 12, kind: 'mistake', punish: sans.slice(ply) } } }
+  }
+  const games = [game('anna', 1, 'e4 e5 Nf3 Nc6 Ke2 Nf6', 4), game('bert', 2, 'e4 e5 Nf3 Nc6 Ke2 d6', 4), game('carl', 3, 'e4 c5 Ke2 Nc6', 2), game('dora', 4, 'e4 e5 Nf3 Nc6 Bc4 Nf6')]
+  const entry = (key, uci, line) => ({ id: `w|${key}`, color: 'w', key, uci, san: line[0], source: 'popular', accepted: [], line, card: { stage: 0, due: 5, passes: 0, fails: 0 }, history: [], createdAt: 1 })
+  const entries = [entry(games[0].keys[4], 'f1b5', ['Bb5', 'a6', 'Ba4']), entry(games[2].keys[2], 'g1f3', ['Nf3', 'd6', 'd4'])]
+  const nav = (n) => page.getByRole('navigation').getByRole('button', { name: n, exact: true }).tap()
+  const move = async (from, to) => { for (const q of [from, to]) await page.locator(`[data-square="${q}"]`).tap() }
+  const at = (q, piece) => page.locator(`[data-square="${q}"] [data-piece="${piece}"]`).waitFor()
+  const shot = (name) => folder && page.screenshot({ path: `${folder}/lines-recap-${name}.png` })
+  const button = (name) => page.getByRole('button', { name, exact: true })
+  try {
+    await page.route('https://api.chess.com/**', (r) => r.abort())
+    await page.route('https://explorer.lichess**', (r) => r.abort())
+    await page.goto(server.resolvedUrls.local[0])
+    await button('Settings').tap()
+    await page.locator('input[accept="application/json"]').setInputFiles({ name: 'b.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify({ app: 'opening-trainer', version: 1, settings: { version: 3 }, games, entries, lines: [] })) })
+    await page.getByText('Backup restored').waitFor()
+    await nav('Recap')
+    await page.getByText('2 games to play through').waitFor()
+    const listed = await page.locator('.recap button').allInnerTexts()
+    check(listed.length === 2 && /anna and 1 more like it/.test(listed[0]) && /carl/.test(listed[1]), 'lists games with a mistake, newest first, and the same one once')
+    await shot('list')
+    await button('Start').tap()
+    await move('e2', 'e4')
+    await at('e5', 'bP')
+    check(true, 'the opponent plays what they played')
+    // Another good move is right, and the game goes on as it went
+    await move('b1', 'c3')
+    await page.getByText('Nc3 is right too. In this game you played Nf3.').waitFor()
+    await at('c6', 'bN')
+    await shot('play')
+    await move('e1', 'e2')
+    await page.getByText('The right move is Bb5').waitFor()
+    await page.locator('.reason:not(:has(.muted))').waitFor()
+    check((await page.locator('.line-moves').innerText()).replace(/\s+/g, ' ').includes('3. Bb5 a6 4. Ba4'), 'getting it wrong shows the correct line')
+    await shot('wrong')
+    await button('Show the line').tap()
+    await at('a4', 'wB')
+    check(true, 'and plays it on the board')
+    await button('Next').tap()
+    // The missed one waits at the back
+    await page.getByText('vs carl').first().waitFor()
+    await button('Skip to my mistake').tap()
+    await at('c5', 'bP')
+    await move('g1', 'f3')
+    await page.getByText('Correct', { exact: true }).waitFor()
+    await page.getByText('This game is off your list').waitFor()
+    await shot('right')
+    await button('Next').tap()
+    await page.getByText('vs anna').first().waitFor()
+    check(true, 'the one you missed comes round again')
+    // Leaving keeps what is done
+    await page.goBack()
+    await page.getByText('1 game to play through').waitFor()
+    await page.reload()
+    await nav('Recap')
+    await page.getByText('1 game to play through').waitFor()
+    check((await page.locator('.recap button').count()) === 1 && (await page.getByText('1 game done').count()) === 1, 'a game you got right stays off the list, after a reload too')
+    await shot('list-done')
+    await button('Start').tap()
+    await button('Show answer').tap()
+    await page.getByText('The right move is e4').waitFor()
+    check((await page.locator('.line-moves').innerText()).replace(/\s+/g, ' ').includes('1. e4 e5 2. Nf3 Nc6 3. Bb5'), 'the correct line from the start runs on to the right move')
+    await button('Next').tap()
+    await button('Skip to my mistake').tap()
+    await move('f1', 'b5')
+    await page.getByText('All 2 games like this are off your list').waitFor()
+    await button('Finish').tap()
+    await page.getByRole('heading', { name: 'All caught up' }).waitFor()
+    await shot('over')
+    await button('Done').tap()
+    await page.getByText('3 games done').waitFor()
+    check((await page.locator('.recap button').count()) === 0, 'and the list empties')
+    await nav('Drill')
+    await button('Play the line').tap()
+    await page.getByText('Your rating: 1215').waitFor()
+    await shot('setup')
+    await page.getByRole('group', { name: 'Opponents' }).scrollIntoViewIfNeeded()
+    await shot('rating')
+    check((await page.getByText('1400–1800 on Lichess').count()) === 1, 'the drill options show your rating and who opponents play like')
+    await page.setViewportSize({ width: 320, height: 568 })
+    for (const t of ['Drill', 'Recap', 'Home']) {
+      await nav(t)
+      check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${t} fits a small phone`)
+    }
+    check(!problems.length, 'no errors ' + problems.join(' | '))
+  } catch (e) {
+    await shot('failed')
+    console.error('recap', String(e).slice(0, 600), problems, '\nOn screen:\n' + (await page.locator('main').innerText().catch(() => '')).replace(/\n([a-h]|\d)(?=\n)/g, '').slice(0, 900))
+    process.exitCode = 1
+  }
+  await context.close()
+}
+
+if (process.env.ONLY === 'recap') await recap()
+else if (process.env.ONLY === 'sound') await sound()
 else if (process.env.ONLY !== 'people') await Promise.all([keeps(), sound(), run('phone', { ...devices['iPhone 13'] }), run('wide', { viewport: { width: 1200, height: 860 } })])
-if (process.env.ONLY !== 'sound') await people()
+if (!process.env.ONLY) await recap()
+if (!process.env.ONLY || process.env.ONLY === 'people') await people()
 await browser.close()
 await server.close()

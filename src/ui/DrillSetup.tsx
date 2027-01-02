@@ -37,6 +37,7 @@ export function DrillSetup({ mode, start, practice, importGames }: {
         <div>
           <h2>{title}</h2>
           <p className="muted small">{about}</p>
+          {mode === 'line' && s.rating && <p className="small">Your rating: <strong>{s.rating.value}</strong>{s.publicReady && <>. They play like <strong>{s.publicBand}</strong> on Lichess.</>}</p>}
         </div>
         {(mode === 'line' || !d.dueOnly || due > 0) && scoped.length + (mode === 'line' ? 1 : 0) > 0
           ? <button className="primary" onClick={() => start()}>Start</button>

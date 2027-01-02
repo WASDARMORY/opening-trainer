@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  buildModel, likelyReplies, lineOdds, listItems, pickWeighted, reachChances, replyOdds, reviewWeights,
+  buildModel, lineOdds, listItems, pickWeighted, reachChances, replyOdds, reviewWeights,
 } from '../src/core/model'
 import { gameFromPgn, readMoves, splitPgn, timeClassOf } from '../src/core/pgn'
 import { entryId, play, START } from '../src/core/position'
@@ -12,7 +12,6 @@ import { checked, DAY, game, NOW } from './helpers'
 
 const after = (...sans: string[]) => sans.reduce((k, s) => play(k, s)!.key, START)
 const S = DEFAULT_SETTINGS.drill
-const own = { ownGames: true, publicGames: false, recent: false }
 const none = () => undefined
 
 function entry(color: 'w' | 'b', key: string, san: string): Entry {
@@ -81,35 +80,28 @@ describe('reply odds', () => {
     { uci: 'c7c5', san: 'c5', games: 600 },
     { uci: 'e7e6', san: 'e6', games: 400 },
   ]
-  const odds = (s: typeof own, key = after('e4')) =>
-    Object.fromEntries(replyOdds(model, key, () => pub, s).map((o) => [o.san, o.chance]))
+  const odds = (open: PublicMove[] | undefined, key = after('e4')) =>
+    Object.fromEntries(replyOdds(model, key, () => open).map((o) => [o.san, o.chance]))
 
-  it('uses only your games when public games are off', () => {
-    expect(odds(own)).toEqual({ e5: 5 / 8, c5: 2 / 8, c6: 1 / 8 })
+  it('goes by Lichess alone, so your own games cannot tip it', () => {
+    expect(odds(pub)).toEqual({ c5: 0.6, e6: 0.4 })
+    expect(replyOdds(model, after('e4'), () => pub)[0]).toMatchObject({ games: 600, from: 'lichess' })
+  })
+  it('uses your games where there is nothing from Lichess', () => {
+    const mine = { e5: 5 / 8, c5: 2 / 8, c6: 1 / 8 }
+    for (const open of [undefined, []]) {
+      const o = odds(open)
+      expect(Object.keys(o)).toEqual(Object.keys(mine))
+      for (const [san, chance] of Object.entries(mine)) expect(o[san]).toBeCloseTo(chance)
+    }
+    expect(replyOdds(model, after('e4'), none)[0]).toMatchObject({ games: 5, from: 'own' })
   })
   it('recalculates from the position reached', () => {
-    expect(odds(own, after('e4', 'c6', 'd4'))).toEqual({ d5: 1 })
+    expect(odds(undefined, after('e4', 'c6', 'd4'))).toEqual({ d5: 1 })
   })
-  it('uses only public games when yours are off', () => {
-    expect(odds({ ...own, ownGames: false, publicGames: true })).toEqual({ c5: 0.6, e6: 0.4 })
-  })
-  it('blends both, adding up to 1', () => {
-    const o = odds({ ...own, publicGames: true })
-    expect(o.c5).toBeCloseTo((2 + 10 * 0.6) / 18)
-    expect(o.e6).toBeCloseTo((10 * 0.4) / 18)
-    expect(Object.values(o).reduce((a, b) => a + b)).toBeCloseTo(1)
-  })
-  it('ignores your games when choosing what to learn, unless there is nothing else', () => {
-    const likely = (pub2: PublicMove[] | undefined, s = own) => Object.fromEntries(likelyReplies(model, after('e4'), () => pub2, s).map((o) => [o.san, o.chance]))
-    // Whatever the drills use
-    expect(likely(pub)).toEqual({ c5: 0.6, e6: 0.4 })
-    expect(likely(pub, { ...own, publicGames: true })).toEqual({ c5: 0.6, e6: 0.4 })
-    expect(likely(undefined)).toEqual({ e5: 5 / 8, c5: 2 / 8, c6: 1 / 8 })
-    expect(likely([])).toEqual(likely(undefined))
-  })
-  it('counts recent games more when asked', () => {
+  it('counts your recent games more', () => {
     const m = buildModel([game('1. e4 e5', { daysAgo: 360 }), game('1. e4 c5')], 'w', NOW)
-    const o = replyOdds(m, after('e4'), none, { ...own, recent: true })
+    const o = replyOdds(m, after('e4'), none)
     expect(o[0].san).toBe('c5')
     expect(o[0].chance).toBeCloseTo(16 / 17)
   })
@@ -125,7 +117,7 @@ describe('priorities', () => {
   const c6 = entry('w', after('e4', 'c6'), 'd4')
   const entries = new Map([e5, c6].map((e) => [e.id, e]))
   const model = buildModel(games, 'w', NOW)
-  const reach = reachChances(model, (id) => entries.get(id), none, own)
+  const reach = reachChances(model, (id) => entries.get(id), none)
   const items = listItems(model, (id) => entries.get(id), reach)
   const off = { frequency: false, cost: false, weakness: false }
 
@@ -154,11 +146,11 @@ describe('priorities', () => {
     const always = entry('b', after('e4', 'e5', 'Nf3', 'Nc6', 'Bc4', 'Nf6', 'd3'), 'd6')
     const once = entry('b', after('e4', 'e5', 'Nf3'), 'Nc6')
     const find = (id: string) => [always, once].find((e) => e.id === id)
-    const ranked = listItems(m, find, reachChances(m, find, none, own))
+    const ranked = listItems(m, find, reachChances(m, find, none))
     expect(ranked.map((i) => [i.entry.san, i.missRate])).toEqual([['d6', 1], ['Nc6', 0.2]])
   })
   it('steers line play to weak spots only when asked', () => {
-    const base = replyOdds(model, after('e4'), none, own)
+    const base = replyOdds(model, after('e4'), none)
     const freq = lineOdds(base, items, model, { ...S, keepRare: false }, 5)
     expect(freq.map((o) => [o.san, +o.chance.toFixed(2)])).toEqual([['e5', 0.9], ['c6', 0.1]])
     const costly = lineOdds(base, items, model, { ...S, keepRare: false, line: { ...off, cost: true } }, 5)

@@ -46,7 +46,7 @@ export function Explore({ start, back }: { start: Spot; back: () => void }) {
   const set = s.setMoves(color, key)
 
   // Look up public games as you browse opponent positions.
-  const wantPublic = !yours && s.settings.drill.publicGames
+  const wantPublic = !yours
   useEffect(() => {
     if (!wantPublic) return
     let current = true
@@ -151,7 +151,7 @@ export function Explore({ start, back }: { start: Spot; back: () => void }) {
   const moves = [...(node?.moves.values() ?? [])].sort((a, b) => b.games - a.games)
   // On your turn these are the replies your opponent had a move ago.
   const asked = yours ? at - 1 : at
-  const odds = asked < 0 ? [] : replyOdds(s.model(color), keys[asked], s.publicLookup, s.settings.drill)
+  const odds = asked < 0 ? [] : replyOdds(s.model(color), keys[asked], s.publicLookup)
   // After your move, offer to keep it if it isn't your recorded one.
   const mine = [at - 1, at - 2].find((i) => i >= 0 && turnOf(keys[i]) === color)
   const record = mine === undefined ? undefined : s.entry(color, keys[mine])
