@@ -30,7 +30,7 @@ The app opens on a main menu that shows what is waiting in each drill. **Setting
 
 **Finding mistakes.** Stockfish runs in your browser. For each of your first 6 moves it
 compares your move with the best one by *win probability*. A drop of 5 points or more is a
-mistake; smaller slips are left alone unless they add up to a bad position. The check stops
+mistake; smaller slips are left alone. The check stops
 at the first mistake, so once you fix it, the next one further on gets found.
 
 **Choosing the move to learn.** Among moves within 2 points of the best: one you already
@@ -71,6 +71,8 @@ The drill page opens on what to run and its options. Nothing starts until you pr
 
 - *Last games* goes through the mistakes in your newest games, once each. Any you miss come
   round again until you get them right.
+  Here and in *Review*, any move that costs less than 5 points is right, unless you set one there yourself. Then it has
+  to be yours, or the first moves of a line you saved.
 - *Review* shows one mistake, or one move from your lines, at a time on a spaced schedule: whatever has come round again, plus
   the 10 most important new mistakes and up to 10 new moves from your lines each day. You can change that number in the options.
 - *Play the line* plays an opening against you with realistic replies, for 8 moves unless you choose another length in the options. Once

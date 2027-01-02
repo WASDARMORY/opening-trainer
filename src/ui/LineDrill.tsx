@@ -157,7 +157,8 @@ export function LineDrill({ from, back, built }: { from: Spot[] | null; back: ()
       setNote(text)
       push(uci)
     }
-    if (set.length ? set.some((m) => m.uci === uci) : entry ? isGood(entry, uci) : s.isHabit(line.color, key, uci)) return good()
+    if (s.chose(line.color, key, uci)) return good()
+    if (!set.length && (entry ? isGood(entry, uci) : s.isHabit(line.color, key, uci))) return good()
 
     const id = run.current
     setChecking(true)

@@ -697,7 +697,83 @@ async function people() {
   await context.close()
 }
 
-if (process.env.ONLY !== 'people') await Promise.all([keeps(), run('phone', { ...devices['iPhone 13'] }), run('wide', { viewport: { width: 1200, height: 860 } })])
-await people()
+/** A fine move is right in a drill, unless you set another. */
+async function sound() {
+  const context = await browser.newContext({ ...devices['iPhone 13'], serviceWorkers: 'block' })
+  const page = await context.newPage()
+  page.setDefaultTimeout(15_000)
+  const problems = []
+  page.on('pageerror', (e) => problems.push(String(e)))
+  const check = (ok, what) => {
+    if (!ok) throw new Error('FAILED: ' + what)
+    console.log('ok  sound: ' + what)
+  }
+  const game = (id, moves, kind, loss) => {
+    const all = movesOf(moves)
+    const keys = [new Chess().fen(), ...all.map((m) => m.after)].map((f) => f.split(' ').slice(0, 4).join(' '))
+    const sans = all.map((m) => m.san), ucis = all.map((m) => m.from + m.to)
+    return { id, url: '', endTime: Date.now() - 86_400_000, timeClass: 'rapid', rated: true, color: 'w', opponent: id, userRating: 1200, opponentRating: 1200, result: 'win', opening: "King's Pawn Game", keys, sans, ucis,
+      analysis: { sig: '5/6/12/18', mistake: { ply: 2, key: keys[2], uci: ucis[2], san: sans[2], loss, kind, punish: [sans[2]] } } }
+  }
+  const bad = game('bad', 'e4 e5 Ke2 Nc6', 'mistake', 12)
+  const slip = game('slip', 'e4 e5 Nc3 Nf6 Bc4 Nc6', 'drift', 2)
+  const key = bad.keys[2]
+  const entry = (source) => ({ id: `w|${key}`, color: 'w', key, uci: 'g1f3', san: 'Nf3', source, accepted: [], line: ['Nf3'], card: { stage: 0, due: 5, passes: 0, fails: 0 }, history: [], createdAt: 1 })
+  const line = { id: 'x', color: 'w', opening: 'Vienna Game', start: 3, sans: movesOf(A).map((m) => m.san), createdAt: 1, before: {} }
+  const nav = (n) => page.getByRole('navigation').getByRole('button', { name: n, exact: true }).tap()
+  const ask = async (data) => {
+    await nav('Home')
+    await page.getByRole('button', { name: 'Settings' }).tap()
+    await page.locator('input[accept="application/json"]').setInputFiles({ name: 'b.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify({ app: 'opening-trainer', version: 1, settings: { version: 3 }, ...data })) })
+    await page.getByRole('button', { name: 'Replace' }).or(page.getByText('Backup restored')).first().waitFor()
+    if (await page.getByRole('button', { name: 'Replace' }).count()) await page.getByRole('button', { name: 'Replace' }).tap()
+    await page.getByText('Backup restored').waitFor()
+    await nav('Drill')
+    const back = page.getByRole('button', { name: 'Drills', exact: true })
+    if (await back.count()) await back.tap()
+    await page.getByRole('button', { name: 'Review', exact: true }).tap()
+    await page.getByRole('button', { name: /^(Start|Practice more)$/ }).tap()
+    await page.getByText('Find a better move').waitFor()
+    for (const q of ['b1', 'c3']) await page.locator(`[data-square="${q}"]`).tap()
+  }
+  const shot = (name) => folder && page.screenshot({ path: `${folder}/lines-sound-${name}.png` })
+  try {
+    await page.route('https://api.chess.com/**', (r) => r.abort())
+    await page.route('https://explorer.lichess**', (r) => r.abort())
+    await page.goto(server.resolvedUrls.local[0])
+    // Nc3 was blamed for small slips in one game, and the usual answer is Nf3
+    await ask({ games: [bad, slip], entries: [entry('played')], lines: [] })
+    await page.getByText('Correct', { exact: true }).waitFor()
+    check((await page.getByText('Nc3 is a good move too').count()) === 1, 'a good move counts as right, though another is usual')
+    await shot('fine')
+    await nav('Mistakes')
+    await page.getByText('Ke2').first().waitFor()
+    check((await page.getByText('Nc3').count()) === 0, 'and is no longer listed as a mistake')
+    // The same for what an older version left on this device: the app checks that game again when it opens
+    const stored = () => page.evaluate(() => new Promise((done) => { const r = indexedDB.open('opening-trainer'); r.onsuccess = () => { const q = r.result.transaction('games').objectStore('games').get('slip'); q.onsuccess = () => { r.result.close(); done(q.result.analysis ?? null) } } }))
+    await page.evaluate((g) => new Promise((done) => { const r = indexedDB.open('opening-trainer'); r.onsuccess = () => { const t = r.result.transaction('games', 'readwrite'); t.objectStore('games').put(g); t.oncomplete = () => { r.result.close(); done() } } }), slip)
+    await page.reload()
+    await page.getByRole('navigation').waitFor()
+    let now = null
+    for (let i = 0; i < 100 && !now; i++) { await page.waitForTimeout(200); now = await stored() }
+    check(now && now.mistake === null, 'a game blamed for small slips is checked again when the app opens, and comes out clean')
+    await ask({ games: [bad], entries: [entry('manual')], lines: [] })
+    await page.getByText('Nc3 is fine too, but not the move you set').waitFor()
+    check((await page.getByText('Correct', { exact: true }).count()) === 0, 'where you set a move, only that one is right')
+    await ask({ games: [bad], entries: [entry('manual')], lines: [line] })
+    await page.getByText('Correct', { exact: true }).waitFor()
+    check((await page.getByText('Nc3 opens a line of yours').count()) === 1, 'or one that opens a line you saved')
+    check(!problems.length, 'no errors ' + problems.join(' | '))
+  } catch (e) {
+    await shot('failed')
+    console.error('sound', String(e), problems, '\nOn screen:\n' + (await page.locator('main').innerText().catch(() => '')).slice(0, 900))
+    process.exitCode = 1
+  }
+  await context.close()
+}
+
+if (process.env.ONLY === 'sound') await sound()
+else if (process.env.ONLY !== 'people') await Promise.all([keeps(), sound(), run('phone', { ...devices['iPhone 13'] }), run('wide', { viewport: { width: 1200, height: 860 } })])
+if (process.env.ONLY !== 'sound') await people()
 await browser.close()
 await server.close()

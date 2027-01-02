@@ -71,6 +71,17 @@ export const setAt = (lines: BuiltLine[], color: Color, key: string): SetMove[] 
   return [...found.values()]
 }
 
+/** Whether one of your lines starts with this move of yours, as part of its opening. */
+export const opensLine = (lines: BuiltLine[], color: Color, key: string, uci: string): boolean =>
+  lines.some((l) => l.color === color && setBy(wholeOf(l)).some((m) => m.key === key && m.uci === uci && m.yours && m.ply < l.start))
+
+const wholes = new WeakMap<BuiltLine, BuiltLine>()
+/** The same line with its opening's moves set too. */
+function wholeOf(l: BuiltLine): BuiltLine {
+  if (!wholes.has(l)) wholes.set(l, { ...l, start: 0 })
+  return wholes.get(l)!
+}
+
 export interface LineGroup {
   color: Color
   opening: string

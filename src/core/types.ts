@@ -10,7 +10,7 @@ export interface Mistake {
   san: string
   /** Win probability given up, in percentage points. */
   loss: number
-  /** 'drift' means several small slips added up; this is the biggest of them. */
+  /** 'drift' is from older checks, which blamed the biggest of several small slips. */
   kind: 'mistake' | 'drift'
   /** How the opponent can take advantage, in SAN, starting with the bad move. */
   punish: string[]

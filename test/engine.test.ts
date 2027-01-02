@@ -33,7 +33,7 @@ describe('win probability', () => {
   })
 })
 
-describe('slow drift', () => {
+describe('small slips', () => {
   const g = game('1. e4 e5 2. Nf3 Nc6 3. Bc4 Bc5 4. c3 Nf6 5. d3 d6')
   // Every move of yours is a little worse than the best one, by the given amounts.
   const fake = (scores: number[]): Search => async (key, o) => {
@@ -41,9 +41,9 @@ describe('slow drift', () => {
     const before = n ? scores[n - 1] : 0
     return [o.only ? { uci: o.only, cp: scores[n], pv: [o.only] } : { uci: 'a2a3', cp: before, pv: ['a2a3'] }]
   }
-  it('flags the biggest slip once small ones add up to a bad position', async () => {
-    const m = await findMistake(fake([-25, -70, -95, -125, -160]), g, s)
-    expect(m).toMatchObject({ kind: 'drift', san: 'Nf3' })
+  it('never blames a fine move for how they add up, and looks on for a real mistake', async () => {
+    expect(await findMistake(fake([-25, -70, -95, -125, -160]), g, s)).toBeNull()
+    expect(await findMistake(fake([-25, -70, -95, -125, -300]), g, s)).toMatchObject({ kind: 'mistake', san: 'd3' })
   })
   it("doesn't call a game clean when Stockfish gives no answer", async () => {
     await expect(findMistake(async () => [], g, s)).rejects.toThrow(NoAnswer)

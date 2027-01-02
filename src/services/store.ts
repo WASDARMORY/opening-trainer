@@ -1,13 +1,13 @@
 import { Chess } from 'chess.js'
 import { useSyncExternalStore } from 'react'
-import { analysisSig, chooseMove, findMistake, isGood, judge, NoAnswer, shorten, winPct, type Judgement } from '../core/analyze'
+import { analysisSig, blamesSlip, chooseMove, findMistake, isGood, judge, NoAnswer, shorten, winPct, type Judgement } from '../core/analyze'
 import { explain, type Explanation } from '../core/explain'
 import {
   buildModel, lineOdds, listItems, pickedFor, pickWeighted, reachChances, replyOdds, towards, yourMoves,
   type Item, type Model, type Odds, type PublicLookup,
 } from '../core/model'
 import { findGaps, leftLine, savedItems, type Gap, type Left } from '../core/coverage'
-import { covers, lineId, setAt, setBy, type SetMove, togglePin } from '../core/lines'
+import { covers, lineId, opensLine, setAt, setBy, type SetMove, togglePin } from '../core/lines'
 import { gameFromPgn, splitPgn } from '../core/pgn'
 import { entryId, fenOf, play, toSan, turnOf } from '../core/position'
 import { grade, newCard, reviewFromGame } from '../core/srs'
@@ -127,6 +127,7 @@ class Store {
     const keys = await d.getAllKeys('public')
     const values = await d.getAll('public')
     keys.forEach((k, i) => this.publicCache.set(k, values[i]))
+    await this.recheckSlips()
     await this.shortenGames()
     this.reconnect()
     this.ready = true
@@ -140,15 +141,24 @@ class Store {
     this.lastSync = Math.max(0, ...fetched.map((g) => g.endTime))
   }
 
+  /** Games in which a fine move was blamed are checked again. */
+  private async recheckSlips() {
+    await this.putGames([...this.games.values()].filter((g) => g.analysis && blamesSlip(g.analysis)).map((g) => ({ ...g, analysis: undefined })))
+  }
+
   /** Keeps results that still hold after the opening length went down. */
   private async shortenGames() {
     const fits = [...this.games.values()].flatMap((g) => {
       const analysis = g.analysis && shorten(g.analysis, this.settings)
       return analysis ? [{ ...g, analysis }] : []
     })
-    if (!fits.length) return
+    await this.putGames(fits)
+  }
+
+  private async putGames(games: Game[]) {
+    if (!games.length) return
     const tx = (await db()).transaction('games', 'readwrite')
-    for (const g of fits) {
+    for (const g of games) {
       this.games.set(g.id, g)
       void tx.store.put(g)
     }
@@ -409,7 +419,7 @@ class Store {
   private async analyzeGame(game: Game, s: Settings, sig: string) {
     const approved = (key: string, uci: string) => {
       const e = this.entries.get(entryId(game.color, key))
-      return !!e && isGood(e, uci)
+      return (!!e && isGood(e, uci)) || this.chose(game.color, key, uci)
     }
     let mistake: Mistake | null
     try {
@@ -605,6 +615,11 @@ class Store {
     return entry?.source === 'manual' ? [entry.uci] : []
   }
 
+  /** Whether a move is right because you picked it: one you set, or one that opens a line of yours. */
+  chose(color: Color, key: string, uci: string): boolean {
+    return this.chosen(color, key).includes(uci) || opensLine(this.lines, color, key, uci)
+  }
+
   private async saveLines(lines: BuiltLine[]) {
     this.lines = lines
     this.changed()
@@ -688,7 +703,7 @@ class Store {
   items(): Item[] {
     return this.derive('items', () =>
       (['w', 'b'] as const)
-        .flatMap((c) => listItems(this.model(c), this.lookup, this.reach(c)))
+        .flatMap((c) => listItems(this.model(c), this.lookup, this.reach(c), (key, uci) => this.chose(c, key, uci)))
         .sort((a, b) => b.priority - a.priority),
     )
   }
@@ -915,6 +930,7 @@ class Store {
     await tx.done
     this.games = new Map(data.games.map((g) => [g.id, g]))
     this.entries = new Map(data.entries.map((e) => [e.id, e]))
+    await this.recheckSlips()
     await this.saveLines(data.lines ?? [])
     this.lastSync = 0
     this.reconnect()
