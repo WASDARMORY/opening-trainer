@@ -10,7 +10,8 @@ it('reads results for the side to move', () => {
   expect(w.moves.get('a')).toEqual({ games: 100, share: 100 / 110, results: { won: 0.5, drew: 0.1, lost: 0.4 } })
   expect(crowd(moves, 'b').moves.get('a')!.results).toMatchObject({ won: 0.4, lost: 0.5 })
   // Ten games are too few to say how a move does.
-  expect(w.moves.get('b')!.results).toBeUndefined()
+  // Few games still have results, but not enough to recommend a move by
+  expect(w.moves.get('b')!.results).toMatchObject({ won: 0.5, lost: 0.5 })
   // Counts kept from before results were don't pretend to have any.
   const old = crowd([{ uci: 'a', san: 'a', games: 500 }], 'w')
   expect([old.games, old.score, old.moves.get('a')!.results]).toEqual([500, undefined, undefined])
@@ -39,6 +40,11 @@ it('lists set, own, engine and popular moves, the most played first', () => {
 
 it('names the ratings covered', () => {
   expect([bandOf([1400, 1600]), bandOf([2500])]).toEqual(['1400–1800', '2500 and up'])
+})
+
+it('recommends nothing on the strength of a few games', () => {
+  const of = (games: number) => crowd([{ uci: 'a', san: 'a', games, white: games, black: 0 }, { uci: 'b', san: 'b', games: 100, white: 40, black: 40 }], 'w')
+  expect([29, 30].map((n) => pickOf('a', 0, of(n)))).toEqual([null, 'good'])
 })
 
 it('writes numbers of games short, never rounding up', () => {

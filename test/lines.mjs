@@ -571,7 +571,7 @@ async function people() {
       asked[masters ? 'masters' : url.searchParams.get('ratings') === '2000,2200' ? 'strong' : 'near']++
       // After 1. e4 e5 2. Nc3 Nc6
       const there = url.searchParams.get('fen').startsWith('r1bqkbnr/pppp1ppp/2n5/4p3/4P3/2N5/')
-      const list = masters ? [['f4', 300, 250, 250], ['Bc4', 200, 250, 150], ['g3', 150, 200, 100]]
+      const list = masters ? [['f4', 300, 250, 250], ['Bc4', 200, 250, 150], ['g3', 150, 200, 100], ['Nf3', 9, 7, 5]]
         : [['Bc4', 4200, 300, 3500], ['f4', 3600, 200, 2700], ['Nf3', 2500, 200, 2500], ['d4', 900, 50, 950], ['a3', 9, 0, 6]]
       // After 2. Nc3, with Black to move
       const replies = url.searchParams.get('fen').startsWith('rnbqkbnr/pppp1ppp/8/4p3/4P3/2N5/')
@@ -614,7 +614,8 @@ async function people() {
     check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'it fits a phone')
     const usual = page.viewportSize()
     await page.setViewportSize({ width: 320, height: 568 })
-    check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'even a small one')
+    if (folder) await page.screenshot({ path: `${folder}/lines-people-small.png` })
+    check(await page.evaluate(() => { const t = document.querySelector('.popular table'); return document.documentElement.scrollWidth <= innerWidth && t.getBoundingClientRect().right <= t.closest('.panel').getBoundingClientRect().right - 8 }), 'even a small one')
     await page.setViewportSize(usual)
     await page.evaluate(() => scrollTo(0, 0))
     const lowest = await page.evaluate(() => {
@@ -626,6 +627,7 @@ async function people() {
     check(await page.evaluate(() => [...document.querySelectorAll('.popular tbody tr')].every((r) => r.getBoundingClientRect().bottom <= document.querySelector('.top').getBoundingClientRect().top)), 'and all of them in the installed app')
     if (folder) await page.screenshot({ path: `${folder}/lines-people-fits.png` })
     await page.setViewportSize(usual)
+    check(/won 43% of 21/.test(await row('Nf3').innerText()) && (await page.getByText('few games').count()) === 0, 'a move with few games keeps its win rate, with the count')
     await page.getByText('What this means').tap()
     await shot('both')
 

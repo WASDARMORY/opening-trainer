@@ -191,6 +191,7 @@ th:last-child, td:last-child { padding-right: 0; }
 .popular .cost, .crowd { font-weight: 600; white-space: nowrap; }
 .popular .best-line { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .crowd { position: relative; width: 24%; }
+.crowd small { white-space: nowrap; }
 .theirs .crowd { width: 19%; }
 .wdl { display: flex; width: 100%; max-width: 90px; height: 3px; margin-top: 2px; border-radius: 2px; overflow: hidden; background: var(--line); }
 .wdl i:nth-child(1) { background: var(--good); }
@@ -442,6 +443,10 @@ summary { cursor: pointer; color: var(--accent); padding: 6px 0; }
 }
 @media (max-width: 350px) {
   .bar-row .choice button { padding-inline: 4px; font-size: .84rem; }
+  .popular .risky { white-space: normal; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+  .popular th { font-size: .74rem; }
+  .popular th, .popular td { padding-right: 5px; }
+  .popular small, .popular th small { font-size: .68rem; }
   .theirs th { font-size: .7rem; }
   .theirs .unit { display: none; }
   .theirs th, .theirs td { padding-right: 4px; }

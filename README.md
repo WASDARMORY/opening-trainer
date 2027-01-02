@@ -49,6 +49,7 @@ and the rating of your last move follows what it finds. **Take back** undoes you
 amateurs (Lichess 2000–2500) choose it and how they do with it. A *Good pick* is sound, common and doesn't score clearly below average.
 On your opponent's turn it shows how often they play each reply, next to your chance of facing it.
 Under each heading is how many games its figures come from; with fewer than 30, the column is faded.
+A move with fewer than 30 says how many next to its win rate, as in *won 40% of 10*, and is never a pick.
 *Risky but works* marks moves Stockfish likes less that people still do clearly better with.
 Turn **Stockfish** off there to work
 without hints.

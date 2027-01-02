@@ -132,10 +132,10 @@ function Group({ record: r, who, bare, thin }: { record?: Record; who: string; /
         {pct(r.share)}
         {results ? (
           <>
-            <small>won {pct(results.won)}</small>
+            <small>won {pct(results.won)}{r.games < ENOUGH && ` of ${r.games}`}</small>
             <span className="wdl"><i style={{ width: `${results.won * 100}%` }} /><i style={{ width: `${results.drew * 100}%` }} /><i style={{ width: `${results.lost * 100}%` }} /></span>
           </>
-        ) : !bare && !thin && r.games < ENOUGH && <small>few games</small>}
+        ) : !bare && r.games < ENOUGH && <small>{plural(r.games, 'game')}</small>}
       </span>
     </td>
   )
@@ -249,7 +249,7 @@ export function MoveChoices({ position, ply, color, yours, odds, live, check, on
           {!yours && odds.length > 0 && <p><b>Chance</b>: how likely you are to face each reply, from your games and players near your rating. Yours weigh more than theirs.</p>}
           <p>Under <b>Stockfish</b>, the top figure is the position after the move, in pawns. Plus is better for White.</p>
           <p>The count under a heading is how many games reached this position. Columns with fewer than {ENOUGH} are faded, as their figures could be down to luck.</p>
-          <p>Under the others, it is how many play the move.{yours && ' The bar shows wins, draws and losses for your side, left to right.'}</p>
+          <p>Under the others, it is how many play the move.{yours && ' The bar shows wins, draws and losses for your side, left to right. Moves with fewer than 30 games say how many, as in won 40% of 10.'}</p>
           {level && <p><b>Strong</b>: {level.games.toLocaleString()} Lichess games by players rated {bandOf(STRONG.ratings)} there, or very roughly 1800–2300 on Chess.com. They know their openings, and still play like people.</p>}
           {top && <p><b>Masters</b>: {top.games.toLocaleString()} over-the-board games. {yours && 'Strong players draw more, so they win less often with every move.'}</p>}
           {yours && <p>Results are for everyone who played the move, and stronger players may favor some of them. Small differences mean little.</p>}
