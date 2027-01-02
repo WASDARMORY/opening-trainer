@@ -133,6 +133,15 @@ export function replyOdds(model: Model, key: string, pub: PublicLookup, s: Sourc
   return [...out.values()].sort((a, b) => b.chance - a.chance)
 }
 
+/**
+ * How likely the opponent's replies are for choosing what to learn: from Lichess alone, so a few
+ * games of yours can't tip them. Yours only stand in where there is nothing from Lichess.
+ */
+export function likelyReplies(model: Model, key: string, pub: PublicLookup, s: Sources): Odds[] {
+  const open = replyOdds(model, key, pub, { ...s, ownGames: false, publicGames: true })
+  return open.length ? open : replyOdds(model, key, pub, { ...s, ownGames: true, publicGames: false })
+}
+
 export type EntryLookup = (id: string) => Entry | undefined
 
 /** The moves you'd play here: your recorded move, or else your own good habits. */

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  buildModel, lineOdds, listItems, pickWeighted, reachChances, replyOdds, reviewWeights,
+  buildModel, likelyReplies, lineOdds, listItems, pickWeighted, reachChances, replyOdds, reviewWeights,
 } from '../src/core/model'
 import { gameFromPgn, readMoves, splitPgn, timeClassOf } from '../src/core/pgn'
 import { entryId, play, START } from '../src/core/position'
@@ -98,6 +98,14 @@ describe('reply odds', () => {
     expect(o.c5).toBeCloseTo((2 + 10 * 0.6) / 18)
     expect(o.e6).toBeCloseTo((10 * 0.4) / 18)
     expect(Object.values(o).reduce((a, b) => a + b)).toBeCloseTo(1)
+  })
+  it('ignores your games when choosing what to learn, unless there is nothing else', () => {
+    const likely = (pub2: PublicMove[] | undefined, s = own) => Object.fromEntries(likelyReplies(model, after('e4'), () => pub2, s).map((o) => [o.san, o.chance]))
+    // Whatever the drills use
+    expect(likely(pub)).toEqual({ c5: 0.6, e6: 0.4 })
+    expect(likely(pub, { ...own, publicGames: true })).toEqual({ c5: 0.6, e6: 0.4 })
+    expect(likely(undefined)).toEqual({ e5: 5 / 8, c5: 2 / 8, c6: 1 / 8 })
+    expect(likely([])).toEqual(likely(undefined))
   })
   it('counts recent games more when asked', () => {
     const m = buildModel([game('1. e4 e5', { daysAgo: 360 }), game('1. e4 c5')], 'w', NOW)

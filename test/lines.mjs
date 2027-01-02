@@ -655,13 +655,15 @@ async function people() {
     await page.setViewportSize({ width: 390, height: 664 })
     await page.locator('.popular .link', { hasText: 'Nc6' }).tap()
     await row('Bc4').waitFor()
-    // A connection that fails comes back by itself
+    // A connection that fails comes back by itself, for every column
     down = true
+    const nears = asked.near
     await page.locator('.popular .link', { hasText: 'a3' }).or(page.locator('.popular tr.best .link')).first().tap()
     await page.getByText('Lichess answered with an error').waitFor()
     down = false
     await page.getByText('Lichess answered with an error').waitFor({ state: 'detached', timeout: 20_000 })
-    check(true, 'a failed lookup is made again by itself')
+    for (let i = 0; i < 40 && asked.near === nears; i++) await page.waitForTimeout(200)
+    check(asked.near > nears, 'a failed lookup is made again by itself, the chances too')
     const before = asked.strong + asked.masters
     await page.getByRole('button', { name: 'Back', exact: true }).tap()
     await row('f4').waitFor()

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { TOLERANCE, whiteScore, winPct } from '../core/analyze'
 import { candidates, crowd, ENOUGH, pickOf, short, type Record } from '../core/popular'
-import type { Odds } from '../core/model'
+import { likelyReplies } from '../core/model'
 import { numbered, play, toSan } from '../core/position'
 import type { Color, EngineLine, Live, PublicMove } from '../core/types'
 import { bandOf, STRONG } from '../services/explorer'
@@ -21,11 +21,12 @@ interface Found {
   retry: () => void
 }
 
-/** What strong amateurs, and masters, do in a position. */
-function usePublic(key: string): Found {
+/** What strong amateurs, and masters, do in a position. For the opponent's turn, also what players near your rating do. */
+function usePublic(key: string, theirs: boolean): Found {
   const s = useStore()
   const [asked, setAsked] = useState({ key: '', done: false })
   const [tries, setTries] = useState(0)
+  const [, redraw] = useState(0)
   const strong = s.strongLookup(key)
   const masters = s.mastersLookup(key)
   const { lichessToken } = s.settings
@@ -34,7 +35,9 @@ function usePublic(key: string): Found {
     setAsked({ key, done: false })
     const timer = setTimeout(() => {
       const look = { results: true, soon: true, wanted: () => current }
-      void Promise.all([store.getPublic(key, 'strong', look), store.getPublic(key, 'masters', look)])
+      // The last one asked for is looked up first. Each is shown as it comes in.
+      const groups = ['strong', 'masters', ...(theirs ? ['near' as const] : [])] as const
+      void Promise.all(groups.map((who) => store.getPublic(key, who, { ...look, results: who !== 'near' }).then(() => current && redraw((n) => n + 1))))
         .catch(() => {})
         .then(() => current && setAsked({ key, done: true }))
     }, SETTLE)
@@ -42,11 +45,11 @@ function usePublic(key: string): Found {
       current = false
       clearTimeout(timer)
     }
-  }, [key, lichessToken, tries])
+  }, [key, theirs, lichessToken, tries])
   const busy = asked.key !== key || !asked.done
   // A lookup that failed is made again once Lichess may be asked.
   const again = useRef({ key, times: 0 })
-  const failed = !busy && !!s.publicNotice && (!masters || (s.publicReady && !strong))
+  const failed = !busy && !!s.publicNotice && (!masters || (s.publicReady && (!strong || (theirs && !s.publicLookup(key)))))
   useEffect(() => {
     if (!failed) return
     if (again.current.key !== key) again.current = { key, times: 0 }
@@ -148,26 +151,26 @@ const SHORT = 5
  * The moves to choose from, in one table. For you: how sound each one is, and how it works
  * out for people. For the opponent: how sound it is, and how likely you are to face it.
  */
-export function MoveChoices({ position, ply, color, yours, odds, live, check, onPick }: {
+export function MoveChoices({ position, ply, color, yours, live, check, onPick }: {
   position: string
   ply: number
   color: Color
   /** Whether it is your turn, and not the opponent's. */
   yours: boolean
-  /** How likely each of the opponent's replies is. */
-  odds: Odds[]
   live: Live | null
   /** Whether Stockfish may rate the moves. */
   check: boolean
   onPick: (uci: string) => void
 }) {
   const s = useStore()
-  const { strong, masters, busy, failed, retry } = usePublic(position)
+  const { strong, masters, busy, failed, retry } = usePublic(position, !yours)
+  /** How likely each of the opponent's replies is. Left out until Lichess has answered. */
+  const odds = yours || (s.publicReady && !s.publicLookup(position)) ? [] : likelyReplies(s.model(color), position, s.publicLookup, s.settings.drill)
   const [longFor, setLongFor] = useState('')
   const best = check && live?.key === position ? live.lines : []
   const every = candidates({
     set: s.setMoves(color, position),
-    own: [...(s.model(color).nodes.get(position)?.moves.values() ?? [])],
+    own: yours ? [...(s.model(color).nodes.get(position)?.moves.values() ?? [])] : [],
     engine: best.flatMap((l) => {
       const m = play(position, l.uci)
       return m ? [{ uci: l.uci, san: m.san }] : []
@@ -183,7 +186,7 @@ export function MoveChoices({ position, ply, color, yours, odds, live, check, on
   const level = strong?.length ? crowd(strong, color) : undefined
   const top = masters?.length ? crowd(masters, color) : undefined
   const chance = new Map(odds.map((o) => [o.uci, o.chance]))
-  /** The games behind the chances: yours, and those of players near your rating when they count too. */
+  /** The games behind the chances. */
   const faced = odds.reduce((n, o) => n + o.ownGames, 0) +
     (odds.some((o) => o.publicShare !== null) ? (s.publicLookup(position) ?? []).reduce((n, m) => n + m.games, 0) : 0)
   const pv = best[0] ? toSan(position, best[0].pv) : []
@@ -246,7 +249,7 @@ export function MoveChoices({ position, ply, color, yours, odds, live, check, on
         <More label="What this means">
           {yours && <><p><b>Good pick</b>: Stockfish finds it about as good as its best move, at least 1 in 10 play it, and it doesn't score clearly below average here.</p>
           <p><b>Risky but works</b>: it costs something by Stockfish, but people who play it clearly do better than average, as with many gambits. Learn it well if you choose it.</p></>}
-          {!yours && odds.length > 0 && <p><b>Chance</b>: how likely you are to face each reply, from your games and players near your rating. Yours weigh more than theirs.</p>}
+          {!yours && odds.length > 0 && <p><b>Chance</b>: how likely you are to face each reply. {odds[0].publicShare === null ? `It comes from your own games, as there are none from Lichess${s.publicReady ? ' here' : ' without a token'}.` : `It comes from Lichess players rated ${s.publicBand}, which is near your rating, and not from your own games.`}</p>}
           <p>Under <b>Stockfish</b>, the top figure is the position after the move, in pawns. Plus is better for White.</p>
           <p>The count under a heading is how many games reached this position. Columns with fewer than {ENOUGH} are faded, as their figures could be down to luck.</p>
           <p>Under the others, it is how many play the move.{yours && ' The bar shows wins, draws and losses for your side, left to right. Moves with fewer than 30 games say how many, as in won 40% of 10.'}</p>
