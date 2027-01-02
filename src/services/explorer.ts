@@ -75,7 +75,7 @@ export async function fetchPublic(
   if (res.status === 401 || res.status === 403)
     throw new ExplorerError('Lichess rejected the token. Check it in Settings.', res.status)
   if (res.status === 429)
-    throw new ExplorerError('Lichess asked us to slow down. Public games will be back in a minute.', 429)
+    throw new ExplorerError('Lichess limits how fast we can ask. This will carry on by itself in about a minute.', 429)
   if (!res.ok) throw new ExplorerError(`Lichess answered with an error (${res.status}).`, res.status)
   const data = (await res.json()) as { moves?: ApiMove[] }
   return readMoves(key, data.moves ?? [])

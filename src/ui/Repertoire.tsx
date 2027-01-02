@@ -48,7 +48,16 @@ export function Explore({ start, back }: { start: Spot; back: () => void }) {
   // Look up public games as you browse opponent positions.
   const wantPublic = !yours && s.settings.drill.publicGames
   useEffect(() => {
-    if (wantPublic) void store.getPublic(key, 'near', { soon: true }).then(() => redraw((n) => n + 1)).catch(() => {})
+    if (!wantPublic) return
+    let current = true
+    // Stepping through moves doesn't look up every one.
+    const timer = setTimeout(() => {
+      void store.getPublic(key, 'near', { soon: true, wanted: () => current }).then(() => redraw((n) => n + 1)).catch(() => {})
+    }, 300)
+    return () => {
+      current = false
+      clearTimeout(timer)
+    }
   }, [key, wantPublic])
 
   const add = (uci: string, mine: boolean) => {

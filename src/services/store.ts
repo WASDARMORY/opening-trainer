@@ -33,6 +33,13 @@ const LOOKUP_WAIT = 2500
 const PUBLIC_PAUSE = 60_000
 /** After a failed connection, which is often over in a moment. */
 const PUBLIC_RETRY = 10_000
+/** Rest between questions to Lichess, in ms, as it turns away those who ask too fast: for what is on screen, and for the rest. */
+const REST_SOON = 250
+const REST = 1000
+/** Looking ahead is never urgent, so it goes slowest. */
+const REST_AHEAD = 4000
+/** How much longer to rest once Lichess has complained. */
+const EASE = 4
 
 /** Live analysis shows this many moves, and stops at this depth if time doesn't stop it first. */
 const LIVE_LINES = 3
@@ -396,7 +403,7 @@ class Store {
     }
     await Promise.all(Array.from({ length: 4 }, worker))
     // Positions recorded before are kept; only missing ones need a move chosen.
-    if (!this.stopped) await this.prefetchPublic()
+    if (!this.stopped) void this.prefetchPublic().catch(() => {})
   }
 
   private async analyzeGame(game: Game, s: Settings, sig: string) {
@@ -755,7 +762,9 @@ class Store {
     this.publicNotice = ''
     this.changed(false)
   }
-  private publicSlow = false
+  /** Lichess said to wait, so asking again right away is no use. */
+  publicSlow = false
+  private publicEased = false
   /** How long until Lichess may be asked again, in ms. */
   get publicWait() {
     return Math.max(0, this.publicPausedUntil - Date.now())
@@ -764,8 +773,9 @@ class Store {
   /**
    * Public move counts, from the cache or Lichess. Undefined when unavailable. Ask for results
    * to replace counts kept without them, and soon to go ahead of what is waiting.
+   * Nothing is asked once wanted says the answer is no longer of use.
    */
-  async getPublic(key: string, who: Who = 'near', { results = false, soon = false } = {}): Promise<PublicMove[] | undefined> {
+  async getPublic(key: string, who: Who = 'near', { results = false, soon = false, wanted = (): boolean => true } = {}): Promise<PublicMove[] | undefined> {
     const id = this.publicId(key, who)
     const complete = (moves?: PublicMove[]) => !!moves && (!results || moves.every((m) => m.white !== undefined))
     const hit = this.publicCache.get(id)
@@ -774,7 +784,7 @@ class Store {
     if (!open() || Date.now() < this.publicPausedUntil) return hit
     return this.queuePublic(async () => {
       const again = this.publicCache.get(id)
-      if (complete(again) || !open() || Date.now() < this.publicPausedUntil) return again
+      if (complete(again) || !wanted() || !open() || Date.now() < this.publicPausedUntil) return again
       try {
         const moves = await fetchPublic(
           key, this.settings.lichessToken.trim(),
@@ -782,6 +792,7 @@ class Store {
         )
         this.publicCache.set(id, moves)
         this.publicNotice = ''
+        this.publicSlow = false
         await (await db()).put('public', moves, id)
         return moves
       } catch (e) {
@@ -792,43 +803,64 @@ class Store {
           return again
         }
         this.publicSlow = e.status === 429
+        this.publicEased ||= this.publicSlow
         this.publicPausedUntil = Date.now() + (this.publicSlow ? PUBLIC_PAUSE : PUBLIC_RETRY)
         this.publicNotice = e.message
         this.changed()
         return again
+      } finally {
+        this.publicAsked = Date.now()
       }
     }, soon)
   }
 
-  /** Lichess allows one request at a time. */
-  private publicQueue: (() => Promise<unknown>)[] = []
+  /** Lichess allows one request at a time, with some rest in between. */
+  private publicQueue: { run: () => Promise<unknown>; soon: boolean }[] = []
   private publicBusy = false
+  private publicAsked = 0
+  private publicWake = () => {}
   private queuePublic<T>(job: () => Promise<T>, soon: boolean): Promise<T> {
     return new Promise((resolve, reject) => {
       const run = () => job().then(resolve, reject)
-      if (soon) this.publicQueue.unshift(run)
-      else this.publicQueue.push(run)
+      if (soon) this.publicQueue.unshift({ run, soon })
+      else this.publicQueue.push({ run, soon })
+      this.publicWake()
       void this.nextPublic()
     })
   }
   private async nextPublic() {
     if (this.publicBusy) return
     this.publicBusy = true
-    for (let job = this.publicQueue.shift(); job; job = this.publicQueue.shift()) await job()
+    while (this.publicQueue.length) {
+      const rest = (this.publicQueue[0].soon ? REST_SOON : REST) * (this.publicEased ? EASE : 1)
+      const left = this.publicAsked + rest - Date.now()
+      // Something more urgent may come in meanwhile.
+      if (left > 0) await new Promise<void>((done) => {
+        this.publicWake = done
+        setTimeout(done, left)
+      })
+      else await this.publicQueue.shift()!.run()
+    }
     this.publicBusy = false
   }
 
-  /** Loads public odds for the opponent positions you are most likely to reach. */
-  private async prefetchPublic(limit = 60) {
-    if (!this.publicReady) return
-    const wanted = (['w', 'b'] as const)
-      .flatMap((c) => [...this.reach(c)].filter(([key]) => turnOf(key) !== c))
-      .filter(([key]) => !this.publicLookup(key))
-      .sort((a, b) => b[1] - a[1])
-      .slice(0, limit)
-    for (let i = 0; i < wanted.length; i++) {
-      this.report('Looking up what others play', i, wanted.length)
-      if (!(await this.getPublic(wanted[i][0])) || this.stopped) break
+  /** Loads public odds for the opponent positions you are most likely to reach, a few at a time in the background. */
+  private ahead = false
+  private async prefetchPublic(limit = 30) {
+    if (!this.publicReady || this.ahead) return
+    this.ahead = true
+    try {
+      const wanted = (['w', 'b'] as const)
+        .flatMap((c) => [...this.reach(c)].filter(([key]) => turnOf(key) !== c))
+        .filter(([key]) => !this.publicLookup(key))
+        .sort((a, b) => b[1] - a[1])
+        .slice(0, limit)
+      for (const [key] of wanted) {
+        await new Promise((r) => setTimeout(r, REST_AHEAD))
+        if (this.stopped || !(await this.getPublic(key))) break
+      }
+    } finally {
+      this.ahead = false
     }
   }
 

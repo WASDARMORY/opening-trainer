@@ -63,7 +63,16 @@ export function Builder({ plan: { color, opening, lead, sans: saved, atEnd, whol
 
   const wantPublic = !yours && !over && publicGames
   useEffect(() => {
-    if (wantPublic) void store.getPublic(key, 'near', { soon: true }).then(() => redraw((n) => n + 1)).catch(() => {})
+    if (!wantPublic) return
+    let current = true
+    // Stepping through moves doesn't look up every one.
+    const timer = setTimeout(() => {
+      void store.getPublic(key, 'near', { soon: true, wanted: () => current }).then(() => redraw((n) => n + 1)).catch(() => {})
+    }, 300)
+    return () => {
+      current = false
+      clearTimeout(timer)
+    }
   }, [key, wantPublic])
 
   // Your latest move is rated, so you know before you set it. It stays your choice.

@@ -554,11 +554,15 @@ async function people() {
   const headers = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' }
   const asked = { bare: 0, near: 0, strong: 0, masters: 0 }
   let down = false
+  let slow = false
+  const times = []
   try {
     await page.route('https://api.chess.com/**', (r) => r.abort())
     await page.route('https://explorer.lichess.org/**', (r) => {
       if (r.request().method() === 'OPTIONS') return r.fulfill({ status: 204, headers })
       if (!r.request().headers().authorization) return asked.bare++, r.fulfill({ status: 401, headers })
+      times.push(Date.now())
+      if (slow) return r.fulfill({ status: 429, headers })
       if (down) return r.fulfill({ status: 500, headers })
       const url = new URL(r.request().url())
       const masters = url.pathname === '/masters'
@@ -629,6 +633,8 @@ async function people() {
     await row('f4').getByRole('button').tap()
     await page.locator('[data-square="f4"] [data-piece="wP"]').waitFor()
     check(true, 'tapping a move plays it')
+    // Lookups take turns, so this one comes a little later
+    for (let i = 0; i < 40 && !asked.near; i++) await page.waitForTimeout(200)
     check(asked.strong > 0 && asked.near > 0, 'your moves are compared with strong players, and the chance of a reply still with players like yours')
     await nav('Repertoire')
     await page.getByRole('button', { name: 'Add lines' }).tap()
@@ -657,6 +663,16 @@ async function people() {
     await row('f4').waitFor()
     await page.waitForTimeout(700)
     check(asked.strong + asked.masters === before, 'and going back uses what was already looked up')
+    const gaps = times.slice(1).map((x, i) => x - times[i])
+    check(Math.min(...gaps) >= 200, `it rests between questions to Lichess (${Math.min(...gaps)} ms at least)`)
+    // Told to slow down, it stops asking and says so
+    slow = true
+    await page.locator('.popular tr', { has: page.getByRole('button', { name: 'd4', exact: true }) }).getByRole('button').tap()
+    await page.getByText('limits how fast we can ask').waitFor()
+    const so = times.length
+    await page.locator('.popular tr.best .link').tap()
+    await page.waitForTimeout(2500)
+    check(times.length === so && (await page.getByRole('button', { name: 'Try again' }).count()) === 0, 'told to slow down, it waits instead of asking on')
     check(!problems.length, 'no errors ' + problems.join(' | '))
   } catch (e) {
     await shot('failed')
