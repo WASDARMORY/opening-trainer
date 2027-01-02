@@ -33,7 +33,7 @@ function usePublic(key: string): Found {
     let current = true
     setAsked({ key, done: false })
     const timer = setTimeout(() => {
-      const look = { results: true, soon: true }
+      const look = { results: true, soon: true, wanted: () => current }
       void Promise.all([store.getPublic(key, 'strong', look), store.getPublic(key, 'masters', look)])
         .catch(() => {})
         .then(() => current && setAsked({ key, done: true }))
@@ -220,7 +220,7 @@ export function MoveChoices({ position, ply, color, yours, odds, live, check, on
       {pv.length > 0 && <p className="small muted best-line">Depth {live!.depth}{live!.done ? '' : '…'} · Best line: {numbered(pv, ply)}</p>}
       <div className="small muted" role="status">
         {failed ? (
-          <p className="row">{s.publicNotice} <button className="quiet" onClick={retry}>Try again</button></p>
+          <p className="row">{s.publicNotice} {!s.publicSlow && <button className="quiet" onClick={retry}>Try again</button>}</p>
         ) : busy && (s.publicReady || !s.mastersLocked) && !level && !top ? <p>Looking up what people play…</p>
           : gone ? <p>Too rare for either database. Go by Stockfish and what you understand.</p>
           : !s.publicReady && !busy && (rare ? (
