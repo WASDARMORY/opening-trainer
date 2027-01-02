@@ -4,8 +4,6 @@ import type { PublicMove, TimeClass } from '../core/types'
 /** Lichess's opening explorer. Games by rating need a token; master games don't, though its documentation lists one. */
 const API = 'https://explorer.lichess.org'
 const BUCKETS = [0, 1000, 1200, 1400, 1600, 1800, 2000, 2200, 2500]
-/** Lichess ratings usually run a couple of hundred points above Chess.com's. */
-const OFFSET = 200
 
 export class ExplorerError extends Error {
   constructor(message: string, readonly status = 0) {
@@ -25,10 +23,22 @@ export function bandOf(buckets: number[]): string {
   return end ? `${buckets[0]}–${end}` : `${buckets[0]} and up`
 }
 
+/**
+ * Roughly what a Chess.com rating is on Lichess. There is no official table. By most accounts
+ * beginners are some 450 points higher there, and the gap closes at around 2200.
+ */
+export const onLichess = (chesscomRating: number) =>
+  Math.round(chesscomRating + 450 * Math.min(1, Math.max(0, (2200 - chesscomRating) / 1400)))
+
+/** The two groups of Lichess players on either side of your level. */
 export function bucketsFor(chesscomRating: number): number[] {
-  const rating = (chesscomRating || 1200) + OFFSET
-  const i = BUCKETS.findLastIndex((b) => b <= rating)
-  return BUCKETS.slice(Math.max(0, i), i + 2)
+  const rating = onLichess(chesscomRating || 1200)
+  if (rating >= BUCKETS.at(-1)!) return BUCKETS.slice(-1)
+  // The lowest group takes in everyone below 1000, so it is only for those well inside it.
+  const middles = BUCKETS.slice(rating < 900 ? 1 : 2)
+  const middle = middles.reduce((a, b) => (Math.abs(b - rating) < Math.abs(a - rating) ? b : a))
+  const at = BUCKETS.indexOf(middle)
+  return BUCKETS.slice(at - 1, at + 1)
 }
 
 const SPEEDS: Record<TimeClass, string> = {

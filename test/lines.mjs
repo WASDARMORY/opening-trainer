@@ -675,10 +675,12 @@ async function people() {
     await shot('few')
     few = false
     await page.getByRole('button', { name: 'Back', exact: true }).tap()
-    await row('d4').waitFor()
+    await row('f4').waitFor()
     // Told to slow down, it stops asking and says so
     slow = true
-    await page.locator('.popular tr', { has: page.getByRole('button', { name: 'd4', exact: true }) }).getByRole('button').tap()
+    // Which moves make the short list depends on Stockfish's favorite at that moment
+    if (!(await row('d4').count())) await page.getByRole('button', { name: 'More moves' }).tap()
+    await row('d4').getByRole('button').tap()
     await page.getByText('limits how fast we can ask').waitFor()
     const so = times.length
     await page.locator('.popular tr.best .link').tap()

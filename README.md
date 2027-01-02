@@ -62,7 +62,8 @@ around for that line or position; the next one starts from your side again.
 one answer.
 
 **Reply odds.** You face each reply as often as Lichess players near your rating play it. That
-rating is your average over your newest 30 games, shown in the drill options. Where there is nothing from
+rating is your average over your newest 30 games, shown in the drill options, and turned into a Lichess one
+(about 450 higher for beginners, the same from 2200). Where there is nothing from
 Lichess, Stockfish replies in drills. Without a token, your own games are used instead.
 
 **Drills.**
