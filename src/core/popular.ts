@@ -6,7 +6,7 @@ export interface Record {
   games: number
   /** Of the games that reached the position. */
   share: number
-  /** Missing when there are too few games to mean anything, or results aren't known. */
+  /** Missing when results aren't known. */
   results?: { won: number; drew: number; lost: number }
 }
 
@@ -44,7 +44,7 @@ export function crowd(moves: PublicMove[], color: Color): Crowd {
       const results = { won: won / m.games, lost: lost / m.games, drew: (m.games - won - lost) / m.games }
       counted += m.games
       scored += points(results) * m.games
-      if (m.games >= ENOUGH) record.results = results
+      record.results = results
     }
     out.moves.set(m.uci, record)
   }
@@ -71,7 +71,7 @@ export function pickOf(uci: string, loss: number | undefined, strong?: Crowd, ma
   /** How much better than average the move scores, if enough people play it. */
   const edge = (c?: Crowd) => {
     const r = c?.moves.get(uci)
-    return r?.results && c!.score !== undefined && r.share >= COMMON ? points(r.results) - c!.score : -Infinity
+    return r?.results && r.games >= ENOUGH && c!.score !== undefined && r.share >= COMMON ? points(r.results) - c!.score : -Infinity
   }
   const sound = loss < TOLERANCE
   if (edge(masters) >= -NOISE && loss < TRUSTED) return 'good'
