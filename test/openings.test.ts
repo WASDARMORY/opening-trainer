@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { buildModel, colorsIn, inScope, pickedFor, playedOpenings, replyOdds, towards } from '../src/core/model'
+import { buildModel, colorsIn, inScope, openingStarts, pickedFor, playedOpenings, replyOdds, towards } from '../src/core/model'
 import { openingsAlong, play, START } from '../src/core/position'
 import { checked, game, NOW } from './helpers'
 
@@ -72,4 +72,13 @@ it('reviews mistakes in the picked openings only, with the color they were picke
   expect([vienna, caro, against].map((i) => inScope(i, s))).toEqual([true, true, false])
   expect([vienna, caro, against].map((i) => inScope(i, { ...s, openings: [] }))).toEqual([true, true, true])
   expect([vienna, caro, against].map((i) => inScope(i, { ...s, color: 'b' }))).toEqual([false, true, false])
+})
+
+it('starts drills from the openings you come across, by your usual way in', () => {
+  const of = (list: typeof games) => openingStarts(list, 'w', NOW).map((o) => [o.family, o.games, o.sans.join(' ')])
+  expect(of(games)).toEqual([['Sicilian Defense', 3, 'e4 c5'], ['Vienna Game', 2, 'e4 e5 Nc3'], ['French Defense', 1, 'e4 e6']])
+  expect(openingStarts(games, 'b', NOW)).toEqual([])
+  // What you play now comes up more than what you used to
+  const old = Array.from({ length: 5 }, () => game('1. e4 e5 2. Nf3 Nc6 3. Bb5 a6', { daysAgo: 400 }))
+  expect(of([...old, game('1. e4 e5 2. Nc3 Nf6')]).map(([name]) => name)).toEqual(['Vienna Game', 'Ruy Lopez'])
 })

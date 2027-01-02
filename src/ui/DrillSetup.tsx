@@ -22,11 +22,11 @@ export function DrillSetup({ mode, start, practice, importGames }: {
   const scoped = s.reviewItems().filter((i) => inScope(i, d))
   const due = todaysItems(scoped, d.newPerDay, Date.now()).length
   const groups = mode === 'line' ? pinnedFirst(mostPlayed(groupLines(s.lines), s.activeGames), s.settings.pinned).filter((g) => g.lines.length) : []
-  const title = mode === 'line' ? 'Play the line'
+  const title = mode === 'line' ? 'Drill your openings'
     : !scoped.length ? 'Nothing to review'
     : !d.dueOnly ? plural(scoped.length, 'position')
     : due ? `${due} due today` : 'Done for today'
-  const about = mode === 'line' ? `A whole opening against likely replies, to move ${d.lineMoves}.`
+  const about = mode === 'line' ? `Starts from an opening you come across, the usual ones most often, and plays likely replies to move ${d.lineMoves}.`
     : scoped.length ? scoped.every((i) => i.saved) ? 'Find the moves you saved in your lines.'
       : scoped.some((i) => i.saved) ? 'Find a better move where you went wrong, and the moves in your lines.' : 'Find a better move where you went wrong.'
     : d.openings.length ? 'None in the openings you picked.' : 'None with this color.'

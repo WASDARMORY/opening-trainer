@@ -66,7 +66,8 @@ try {
     asked.lichess++
     const fen = new URL(r.request().url()).searchParams.get('fen')
     const first = fen.startsWith('rnbqkbnr/pppppppp/8/8/4P3')
-    const moves = first ? [['e5', 40], ['c5', 35], ['e6', 25]].map(([san, k]) => ({ san, white: k, draws: 0, black: 0 })) : []
+    const italian = fen.startsWith('r1bqkbnr/pppp1ppp/2n5/4p3/2B1P3')
+    const moves = italian ? [['Bc5', 40], ['Nf6', 35], ['d6', 25]].map(([san, k]) => ({ san, white: k, draws: 0, black: 0 })) : first ? [['e5', 40], ['c5', 35], ['e6', 25]].map(([san, k]) => ({ san, white: k, draws: 0, black: 0 })) : []
     return r.fulfill({ headers, json: { moves } })
   })
   const shot = (name) => shots && page.screenshot({ path: `${shots}/${device}-${name}.png` })
@@ -104,7 +105,11 @@ try {
   const as = (color, name, on = page) => on.getByRole('group', { name: `As ${color}` }).getByRole('switch', { name })
   /** Drills open on their options, and run once you press Start. */
   const begin = () => page.getByRole('button', { name: 'Start', exact: true }).click()
-  const toSetup = () => page.getByRole('button', { name: 'Drills', exact: true }).click()
+  const toSetup = (name = 'Drills') => page.getByRole('button', { name, exact: true }).click()
+  const toReview = async () => {
+    await tab('Recap')
+    await page.locator('main').getByRole('button', { name: /^Review/ }).click()
+  }
   const options = async (change) => {
     await page.getByRole('button', { name: 'Drill options' }).click()
     await page.getByText('More options').click()
@@ -136,7 +141,7 @@ try {
   check(true, 'every empty screen leads to importing games')
   await page.getByLabel('Chess.com username').fill('tester')
   await page.getByRole('button', { name: 'Import games' }).click()
-  await page.getByRole('button', { name: /^Play the line/ }).waitFor()
+  await page.locator('.home').getByRole('button', { name: /^Drill/ }).waitFor()
   await page.getByRole('button', { name: /^Review/ }).click()
   await page.getByRole('heading', { name: 'Checking your games' }).or(page.getByRole('button', { name: 'Start', exact: true })).first().waitFor()
   check((await page.getByText('Nothing to review').count()) === 0, 'Review waits for the first check, without blaming your options')
@@ -216,11 +221,10 @@ try {
   }
   await tab('Drill')
   // The rest of this run uses short lines
-  await page.getByRole('button', { name: 'Play the line' }).click()
   const length = page.getByRole('group', { name: 'Line length' })
   check(await length.getByRole('button', { name: '8', exact: true, pressed: true }).isVisible(), 'practice lines run to move 8 unless you change it')
   await length.getByRole('button', { name: '6', exact: true }).click()
-  await page.getByRole('button', { name: 'Review', exact: true }).click()
+  await toReview()
   await page.getByText('3 due today').waitFor()
   check((await page.locator('.squares').count()) === 0 && (await page.getByText('Practice as').isVisible()), 'the drill page starts with the options, not a drill')
   const go = await page.getByRole('button', { name: 'Start', exact: true }).boundingBox()
@@ -235,7 +239,11 @@ try {
   check(await page.getByRole('button', { name: 'Drill options' }).isVisible(), 'swiping back closes the options and stays on the drill')
   await page.goBack()
   await page.getByText('3 due today').waitFor()
-  check(await page.getByRole('button', { name: 'Review', pressed: true }).isVisible(), 'swiping back from a drill returns to its options')
+  check((await page.locator('.squares').count()) === 0, 'swiping back from a drill returns to its options')
+  await page.goBack()
+  await page.getByRole('button', { name: 'All mistakes' }).waitFor()
+  await page.goBack()
+  await length.waitFor()
   await page.goBack()
   await rows.first().waitFor()
   check(page.url().startsWith(server.resolvedUrls.local[0]), 'swiping back again returns to the screen before')
@@ -252,11 +260,11 @@ try {
   }
   await page.getByRole('button', { name: /^Review 3 due today/ }).waitFor()
   await shot('home')
-  await page.getByRole('button', { name: /^Last games/ }).click()
-  await page.getByRole('button', { name: 'Last 25' }).waitFor()
+  await page.locator('.home').getByRole('button', { name: /^Recap \d+ games? to play through/ }).click()
+  await page.getByRole('button', { name: 'All mistakes' }).waitFor()
   await tab('Home')
-  await page.getByRole('button', { name: /^Play the line/ }).click()
-  await page.getByRole('button', { name: 'Play the line', pressed: true }).waitFor()
+  await page.locator('.home').getByRole('button', { name: /^Drill/ }).click()
+  await page.getByRole('heading', { name: 'Drill your openings' }).waitFor()
   await tab('Home')
   check(true, 'opens on a main menu that leads to each drill')
 
@@ -412,20 +420,23 @@ try {
   check((await bar.count()) === 0, 'eval bar can be hidden')
   await showBar.click()
 
-  // Play the line, from your own games as Lichess isn't connected
+  // A drill starts from an opening in your games, with replies from them too as Lichess isn't connected
   await page.getByRole('button', { name: 'Play all' }).click()
   await page.getByRole('button', { name: 'White', exact: true }).click()
   await page.getByRole('button', { name: 'Close' }).click()
-  await toSetup()
-  await page.getByRole('button', { name: 'Play the line' }).click()
+  await toSetup('Review')
+  await tab('Drill')
+  const first = () => page.evaluate(() => { window.chance = Math.random; Math.random = () => 0 })
+  const chance = () => page.evaluate(() => { Math.random = window.chance })
+  await first()
   await begin()
-  await page.getByText('Play your first move').waitFor()
-  await move('e2', 'e4')
+  await has('c4', 'wB')
+  check(await page.getByText('From 4 games of yours').isVisible(), 'a drill starts from the opening you meet most, and says how often that was')
   await page.getByText('Your move').waitFor()
   const odds = async () =>
     Object.fromEntries((await page.locator('.odds tbody tr').evaluateAll((rows) => rows.map((r) => [...r.cells].map((c) => c.textContent).join(' ')))).map((t) => [t.trim().split(/\s/)[0], Number(/(\d+)%/.exec(t)?.[1])]))
   let o = await odds()
-  check(o.e5 > 50 && o.c5 < 35 && o.c6 < 20 && !('e6' in o), `own games only: ${JSON.stringify(o)}`)
+  check(JSON.stringify(o) === '{"Bc5":100}', `own games only: ${JSON.stringify(o)}`)
   await shot('line')
 
   // Once it is, from Lichess alone
@@ -435,21 +446,18 @@ try {
   await page.getByRole('button', { name: 'Save token' }).click()
   await shot('settings')
   await tab('Drill')
-  await page.getByRole('button', { name: 'Play the line' }).click()
   await begin()
-  await move('e2', 'e4')
+  await has('c4', 'wB')
   await page.getByText('Your move').waitFor()
   o = await odds()
-  check(asked.lichess > 0 && o.e5 === 40 && o.c5 === 35 && o.e6 === 25, `Lichess players only: ${JSON.stringify(o)}`)
-
-  // As Black the opponent moves first, even when restarted at once
+  check(asked.lichess > 0 && o.Bc5 === 40 && o.Nf6 === 35 && o.d6 === 25, `Lichess players only: ${JSON.stringify(o)}`)
   await options(async () => {
     await page.getByRole('button', { name: 'Black', exact: true }).click()
     check(!(await who.innerText()).includes('your own games'), 'and the options no longer mention your own games')
   })
-  await page.getByRole('button', { name: /Restart|Next line/ }).click()
-  await has('e4', 'wP')
-  check(true, 'opponent opens when you have Black')
+  await page.getByText('Your move').waitFor()
+  check((await page.locator('[data-square]').first().getAttribute('data-square')) === 'h1' && (await page.getByText(/^From \d+ games? of yours/).isVisible()), 'with Black, it starts from an opening you meet as Black')
+  await chance()
 
   // Playing only some openings, each with its own color
   const pickOpenings = async (button, change) => {
@@ -465,24 +473,26 @@ try {
     await shot('openings')
   })
   for (let n = 0; n < 4; n++) {
-    await page.getByText('Play your first move').waitFor()
-    if (!n) check(await page.locator('.drill').getByText('Sicilian Defense').isVisible(), 'the drill names the opening to aim for')
-    await move('e2', 'e4')
     await has('c5', 'bP')
+    await page.getByText('From 2 games of yours').waitFor()
     await page.getByText('Your move').waitFor()
-    await page.getByRole('button', { name: 'Restart' }).click()
+    if (!n) check(await page.locator('.drill').getByText('Sicilian Defense').isVisible(), 'the drill names the opening')
+    await page.getByRole('button', { name: 'New opening' }).click()
   }
-  check(true, 'the opponent goes for the opening you picked, every time')
+  check(true, 'it starts from the opening you picked, every time')
   await pickOpenings('Drill options', async () => {
     await as('White', /^Sicilian Defense/).click()
     await as('White', /^Caro-Kann Defense/).click()
   })
-  await page.getByText('Play your first move').waitFor()
-  await move('e2', 'e4')
   await has('c6', 'bP')
   check(true, 'and changes when you pick another')
-  await toSetup()
-  await page.getByRole('button', { name: 'Review', exact: true }).click()
+  await move('d2', 'd4')
+  await has('d4', 'wP')
+  await page.getByRole('button', { name: 'Restart' }).click()
+  await has('d2', 'wP')
+  await has('c6', 'bP')
+  check(true, 'Restart goes back to the same opening')
+  await toReview()
   await as('White', /^Caro-Kann Defense/).click()
   await as('White', /^Italian Game/).click()
   await page.getByText('None in the openings you picked.').waitFor()
@@ -629,49 +639,12 @@ try {
   await later('1. e4 e5 2. Nf3 Nc6 3. Bc4 Nf6 4. Ng5 d5 5. exd5 Nxd5 6. d4')
   check((await status()) === 'Forgotten', 'repeating the old mistake in a real game brings it back')
 
-  // Fixing the last games, including one missed on purpose
-  await tab('Drill')
-  await page.getByRole('button', { name: 'Last games' }).click()
-  check(await page.getByRole('heading', { name: /Mistakes in \d+ of 10 games/ }).isVisible(), 'sums up the last 10 games')
-  await shot('fix')
-  const start = page.getByRole('button', { name: /^Fix \d+ position/ })
-  const count = Number(/\d+/.exec(await start.innerText())[0])
-  await start.click()
-  const answers = {}
-  for (let i = 0; i < count; i++) {
-    await page.getByRole('button', { name: 'Show answer' }).click()
-    if (!i) check(await page.locator('.verdict.bad').getByText('You played').isVisible(), 'asking for the answer says the move shown is one you played')
-    const [text, san] = /^(.*) (\S+)$/s.exec(await solve()).slice(1)
-    answers[text] = san
-    await page.getByRole('button', { name: 'Next', exact: true }).click()
-  }
-  check(await page.getByRole('progressbar', { name: `0 of ${count} fixed` }).isVisible(), 'positions you miss come round again')
-  for (let i = 0; i < count; i++) {
-    const text = await lead()
-    const chess = new Chess()
-    chess.loadPgn(text)
-    const m = chess.move(answers[text])
-    await move(m.from, m.to)
-    const next = page.getByRole('button', { name: i === count - 1 ? 'Finish' : 'Next', exact: true })
-    await next.waitFor()
-    await (phone ? next.click() : page.keyboard.press('Enter'))
-  }
-  if (!phone) check(true, 'Enter goes on to the next position')
-  await page.getByRole('heading', { name: `All ${count} fixed` }).waitFor()
-  check(true, `finishes once all ${count} are right`)
-  check((await page.getByText('right first time').count()) === 0, 'without rubbing in that none were right first time')
-  const onward = page.getByRole('button', { name: /^Review \d+ due$/ })
-  console.log('      next steps:', (await page.locator('.empty button').allInnerTexts()).join(', '))
-  if (await onward.count()) {
-    await onward.click()
-    await page.getByRole('button', { name: 'Drills', exact: true }).waitFor()
-    await page.getByText('Find a better move').waitFor()
-    check(true, 'and leads on to what is due in Review')
-  }
+  // A new game goes to the top of the recap
   await later('1. e4 e5 2. Nf3 f6 3. Nxe5 fxe5 4. Qh5+ g6')
-  await tab('Drill')
-  await page.getByRole('button', { name: 'Last games (1)' }).click()
-  check(await page.getByText('drilled before').isVisible(), 'offers just the new game, and knows you had studied it')
+  await tab('Recap')
+  const newest = await page.locator('.recap button').first().innerText()
+  check(newest.includes(`rival${n}`) && newest.includes('Today'), `a new game is first in the recap: ${newest.replaceAll('\n', ' ')}`)
+  await shot('recap')
 
   // Progress
   await tab('Progress')
@@ -861,10 +834,9 @@ try {
   check(await unread.getByRole('button', { name: 'Check now' }).isVisible(), 'the main menu offers to finish checking')
   check((await unread.getByText('Ready once your games are checked').count()) === 2, 'and does not claim there is nothing to review')
   if (shots) await unread.screenshot({ path: `${shots}/${device}-unchecked-home.png` })
-  for (const t of ['Drill', 'Recap', 'Progress']) {
+  for (const t of ['Recap', 'Progress']) {
     await unread.getByRole('navigation').getByRole('button', { name: t }).click()
     await unread.getByRole('heading', { name: "Your games aren't checked yet" }).waitFor()
-    if (t === 'Drill') await unread.getByRole('button', { name: 'Review', exact: true }).click()
     await unread.getByRole('button', { name: 'Check now' }).waitFor()
   }
   check(true, 'and so do the screens that are waiting for it')
@@ -904,8 +876,8 @@ try {
   await nav.getByRole('button', { name: 'Games' }).click()
   await silent.getByText('1 game not checked yet').waitFor()
   check((await silent.getByText('Not checked', { exact: true }).count()) === 1, 'a game Stockfish never answered for stays unchecked')
-  await nav.getByRole('button', { name: 'Drill' }).click()
-  await silent.getByRole('button', { name: 'Review', exact: true }).click()
+  await nav.getByRole('button', { name: 'Recap' }).click()
+  await silent.locator('main').getByRole('button', { name: /^Review/ }).click()
   await silent.getByRole('button', { name: 'Both', exact: true }).click()
   await as('Black', /^Italian Game/, silent).click()
   await silent.getByRole('button', { name: /^(Start|Practice more)$/ }).click()

@@ -6,26 +6,24 @@ import { useLayer } from './back'
 import { DrillHost } from './DrillHost'
 import { DrillPanel } from './DrillPanel'
 import { DrillSetup } from './DrillSetup'
-import { FixDrill, useNewGames } from './FixDrill'
 import { Icon, IconButton } from './Icon'
 import { LineDrill } from './LineDrill'
 import { NothingYet } from './NothingYet'
-import { Choice, Empty, plural, when } from './parts'
+import { Empty, plural, when } from './parts'
 import { PositionCard } from './PositionCard'
 import { Sheet } from './Sheet'
 
-export type Mode = 'fix' | 'review' | 'line'
+export type Mode = 'review' | 'line'
 
-/** A drill under way. "Last games" has a start of its own, so it is not one of these. */
+/** A drill under way. */
 type Running = { review: true; ahead: boolean } | { line: true; built: Spot[] | null }
 
-export function Drill({ start, importGames }: { start: Mode; importGames: () => void }) {
+/** One drill: openings against likely replies, or a review of your mistakes and saved moves. */
+export function Drill({ mode, importGames, back: leave, playLine }: { mode: Mode; importGames: () => void; /** Leaves for the screen it was opened from. */ back?: () => void; playLine: () => void }) {
   const s = useStore()
-  const [mode, setMode] = useState<Mode>(start)
   const [running, setRunning] = useState<Running | null>(null)
   const [from, setFrom] = useState<Spot | null>(null)
   const [options, setOptions] = useState(false)
-  const fresh = useNewGames().positions.length
   const runLayer = useLayer(() => setRunning(null))
   const fromLayer = useLayer(() => setFrom(null))
 
@@ -44,18 +42,17 @@ export function Drill({ start, importGames }: { start: Mode; importGames: () => 
   }
   const back = fromLayer.leave
   const panel = from || (running && 'line' in running) ? 'line' : 'review'
-  // There is room for the sign in the bar, except beside the choice of drills.
+  // There is room for the sign in the bar once something is on the board.
   const beside = !!from || !!running
   const bar = (slot: ReactNode) => (
     <>
       <div className="bar-row">
         {from ? (
-          <button className="crumb" onClick={back}><Icon name="back" /> {mode === 'fix' ? 'Last games' : 'Review'}</button>
+          <button className="crumb" onClick={back}><Icon name="back" /> Review</button>
         ) : running ? (
-          <button className="crumb" onClick={runLayer.leave}><Icon name="back" /> Drills</button>
-        ) : (
-          <Choice label="Drill mode" value={mode} set={setMode}
-            options={[['fix', fresh ? `Last games (${fresh})` : 'Last games'], ['review', 'Review'], ['line', 'Play the line']]} />
+          <button className="crumb" onClick={runLayer.leave}><Icon name="back" /> {mode === 'line' ? 'Drills' : 'Review'}</button>
+        ) : leave && (
+          <button className="crumb" onClick={leave}><Icon name="back" /> Recap</button>
         )}
         {beside && slot}
         {beside && <IconButton icon="options" label="Drill options" className={s.settings.drill.openings.length ? 'filtered' : ''} onClick={() => setOptions(true)} />}
@@ -65,16 +62,13 @@ export function Drill({ start, importGames }: { start: Mode; importGames: () => 
   )
   return (
     <DrillHost bar={bar}>
-      {!running && mode !== 'fix' && (
+      {!running && (
         <DrillSetup mode={mode} importGames={importGames} practice={(built) => run({ line: true, built })}
           start={(ahead = false) => run(mode === 'line' ? { line: true, built: null } : { review: true, ahead })} />
       )}
       {/* The drill you left to play on waits where it was. */}
-      {!running && mode === 'fix' && (
-        <FixDrill importGames={importGames} playOn={playOn} away={!!from} review={() => { setMode('review'); run({ review: true, ahead: false }) }} />
-      )}
       {running && 'review' in running && (
-        <ReviewDrill importGames={importGames} playOn={playOn} away={!!from} startAhead={running.ahead} playLine={() => { setMode('line'); runLayer.leave() }} />
+        <ReviewDrill importGames={importGames} playOn={playOn} away={!!from} startAhead={running.ahead} playLine={playLine} />
       )}
       {running && 'line' in running && <LineDrill from={running.built} back={runLayer.leave} built={!!running.built} />}
       {from && <LineDrill key={from.color + from.sans.join()} from={[from]} back={back} />}

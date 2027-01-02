@@ -3,7 +3,6 @@ import { isGood } from '../core/analyze'
 import type { Item } from '../core/model'
 import { numbered, play, START, toSan } from '../core/position'
 import { purpose } from '../core/purpose'
-import type { Game } from '../core/types'
 import { useStore } from '../services/store'
 import type { Spot } from './App'
 import { Board, type Arrow } from './Board'
@@ -15,8 +14,6 @@ type Phase = 'ask' | 'checking' | 'wrong' | 'done'
 
 interface Props {
   item: Item
-  /** The game to take the lead-up from. */
-  game?: Game
   /** A few words on where you are in the session. */
   top: ReactNode
   /** Progress through the session, for the bar above the board. */
@@ -24,14 +21,13 @@ interface Props {
   /** Called once the position is finished, with whether you got it first time. */
   onDone?: (first: boolean) => void
   onNext: () => void
-  nextLabel?: string
   playOn: (spot: Spot) => void
   /** Out of sight while you play on, but kept as it is. */
   away: boolean
 }
 
 /** One position to solve. Give it a new key to start it afresh. */
-export function PositionCard({ item, game, top, steps, onDone, onNext, nextLabel = 'Next', playOn, away }: Props) {
+export function PositionCard({ item, top, steps, onDone, onNext, playOn, away }: Props) {
   const s = useStore()
   const host = useHost()
   const [phase, setPhase] = useState<Phase>('ask')
@@ -47,7 +43,7 @@ export function PositionCard({ item, game, top, steps, onDone, onNext, nextLabel
   const entry = other ? { ...item.entry, ...other, line: [other.san] } : item.entry
   const { key, color } = entry
   const { ply } = correction
-  const example = game ?? correction.mistakes[0]?.games[0]
+  const example = correction.mistakes[0]?.games[0]
   const { lineMoves } = s.settings.drill
   const lead = item.saved?.lead ?? example.sans.slice(0, ply)
 
@@ -161,7 +157,7 @@ export function PositionCard({ item, game, top, steps, onDone, onNext, nextLabel
         {phase === 'done' && (
           <>
             <div className="row snug">
-              <button className="primary" ref={focus} onClick={onNext}>{nextLabel}</button>
+              <button className="primary" ref={focus} onClick={onNext}>Next</button>
               {Math.floor(ply / 2) + 1 < lineMoves && (
                 <button onClick={() => playOn({ color, sans: [...lead, entry.san] })}>Play on</button>
               )}

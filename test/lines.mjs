@@ -203,7 +203,6 @@ async function run(name, setup) {
 
     // From the drill page too, where nothing runs until you choose
     await page.getByRole('navigation').getByRole('button', { name: 'Drill' }).click()
-    await button('Play the line').click()
     check((await page.locator('.squares').count()) === 0 && (await button('Start').isVisible()), 'the drill page offers a choice first')
     await shot('setup')
     await button(/^Vienna Game/).click()
@@ -253,7 +252,6 @@ async function run(name, setup) {
 
     // Off your lines, Stockfish replies. The drill says so, and a line can be saved from there
     await page.getByRole('navigation').getByRole('button', { name: 'Drill' }).click()
-    await button('Play the line').click()
     await button('White').click()
     await button('Start').click()
     const sign = page.locator('.origin')
@@ -362,7 +360,6 @@ async function keeps() {
       return page.locator('[data-square="f6"] [data-piece="bP"]').count()
     }
     await nav('Drill')
-    await page.getByRole('button', { name: 'Play the line' }).click()
     await page.getByRole('button', { name: 'White', exact: true }).click()
     await page.getByRole('button', { name: 'Start', exact: true }).click()
     for (let i = 0; i < 3; i++) {
@@ -420,8 +417,8 @@ async function keeps() {
     check((await gap.count()) === 0, 'saving a line closes the gap, and joins the line it branches off')
 
     // Your moves come round in Review
-    await nav('Drill')
-    await page.getByRole('button', { name: 'Review', exact: true }).click()
+    await nav('Recap')
+    await page.locator('main').getByRole('button', { name: /^Review/ }).click()
     await page.getByText('moves in your lines').or(page.getByText('moves you saved in your lines')).waitFor()
     await shot('review-setup')
     await page.getByRole('button', { name: 'Start', exact: true }).click()
@@ -496,8 +493,8 @@ async function keeps() {
     const two = [['e4', 'e5', 'Nc3', 'Nf6', 'f4'], ['e4', 'e5', 'Nc3', 'Nf6', 'g3']].map((sans) => ({ id: `w|4|${sans.join(' ')}`, color: 'w', opening: 'Vienna Game', start: 4, sans, createdAt: 1, before: {} }))
     await page.setViewportSize({ width: 1200, height: 860 })
     await restore({ ...old, entries: [{ ...entry(keyAfter(4), 'f2f4', 'f4', 'manual'), history: [] }], lines: two })
-    await nav('Drill')
-    await page.getByRole('button', { name: 'Review', exact: true }).click()
+    await nav('Recap')
+    await page.locator('main').getByRole('button', { name: /^Review/ }).click()
     await page.getByRole('button', { name: 'Start', exact: true }).click()
     await page.getByText('Find the move you saved').waitFor()
     await click('g2', 'g3')
@@ -509,7 +506,6 @@ async function keeps() {
     const black = ['e4', 'c6', 'd4', 'd5']
     await restore({ ...old, entries: [], lines: [{ id: `b|2|${black.join(' ')}`, color: 'b', opening: 'Caro-Kann Defense', start: 2, sans: black, createdAt: 1, before: {} }] })
     await nav('Drill')
-    await page.getByRole('button', { name: 'Play the line' }).click()
     await page.getByRole('button', { name: 'White', exact: true }).click()
     await page.getByRole('button', { name: 'Start', exact: true }).click()
     await page.locator('[data-square="e2"] [data-piece]').waitFor()
@@ -728,10 +724,8 @@ async function sound() {
     await page.getByRole('button', { name: 'Replace' }).or(page.getByText('Backup restored')).first().waitFor()
     if (await page.getByRole('button', { name: 'Replace' }).count()) await page.getByRole('button', { name: 'Replace' }).tap()
     await page.getByText('Backup restored').waitFor()
-    await nav('Drill')
-    const back = page.getByRole('button', { name: 'Drills', exact: true })
-    if (await back.count()) await back.tap()
-    await page.getByRole('button', { name: 'Review', exact: true }).tap()
+    await nav('Recap')
+    await page.locator('main').getByRole('button', { name: /^Review/ }).tap()
     await page.getByRole('button', { name: /^(Start|Practice more)$/ }).tap()
     await page.getByText('Find a better move').waitFor()
     for (const q of ['b1', 'c3']) await page.locator(`[data-square="${q}"]`).tap()
@@ -863,7 +857,6 @@ async function recap() {
     await page.getByText('3 games done').waitFor()
     check((await page.locator('.recap button').count()) === 0, 'and the list empties')
     await nav('Drill')
-    await button('Play the line').tap()
     await page.getByText('Your rating: 1215').waitFor()
     await shot('setup')
     await page.getByRole('group', { name: 'Opponents' }).scrollIntoViewIfNeeded()

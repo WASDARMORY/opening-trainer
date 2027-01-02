@@ -3,8 +3,8 @@ import { useSyncExternalStore } from 'react'
 import { analysisSig, blamesSlip, chooseMove, findMistake, isGood, judge, NoAnswer, shorten, winPct, type Judgement } from '../core/analyze'
 import { explain, type Explanation } from '../core/explain'
 import {
-  buildModel, lineOdds, listItems, pickedFor, pickWeighted, reachChances, replyOdds, towards, yourMoves,
-  type Item, type Model, type Odds, type PublicLookup,
+  buildModel, lineOdds, listItems, openingStarts, pickedFor, pickWeighted, reachChances, replyOdds, towards, yourMoves,
+  type Item, type Model, type Odds, type PublicLookup, type Start,
 } from '../core/model'
 import { findGaps, leftLine, savedItems, type Gap, type Left } from '../core/coverage'
 import { covers, lineId, opensLine, setAt, setBy, type SetMove, togglePin } from '../core/lines'
@@ -258,7 +258,7 @@ class Store {
             this.games.clear()
             await (await db()).clear('games')
           }
-          await this.saveSettings({ username, ...(!add && { fixedUpTo: 0 }) })
+          await this.saveSettings({ username })
         },
         onMonth: async (month, games) => {
           added += await this.addGames(games)
@@ -501,7 +501,9 @@ class Store {
     await Promise.race([this.getPublic(key, 'near', { soon: true }).catch(() => {}), new Promise((r) => setTimeout(r, LOOKUP_WAIT))])
     const model = this.model(color)
     const items = this.items().filter((i) => i.entry.color === color)
-    const all = lineOdds(replyOdds(model, key, this.publicLookup), items, model, drill, threshold)
+    // Once Lichess is connected, only its players count. Where it has none, Stockfish takes over.
+    const usual = replyOdds(model, key, this.publicLookup).filter((o) => o.from === 'lichess' || !this.publicReady)
+    const all = lineOdds(usual, items, model, drill, threshold)
     const set = this.setMoves(color, key)
     // Taking turns gets through all of your lines.
     const fromLines = (): Reply => {
@@ -613,6 +615,15 @@ class Store {
     if (set.length) return set.map((m) => m.uci)
     const entry = this.entry(color, key)
     return entry?.source === 'manual' ? [entry.uci] : []
+  }
+
+  /** The openings drills start from: those your games went through, or only the ones you picked. */
+  starts(color: Color): Start[] {
+    const all = this.derive(`starts-${color}`, () => openingStarts(this.activeGames, color, Date.now()))
+    const { openings, lineMoves } = this.settings.drill
+    const picked = pickedFor({ openings }, color)
+    // One that takes too long to reach would leave nothing to play.
+    return all.filter((o) => (!picked.length || picked.includes(o.family)) && o.sans.length <= lineMoves * 2 - 4)
   }
 
   /** Whether a move is right because you picked it: one you set, or one that opens a line of yours. */

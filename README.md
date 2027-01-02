@@ -62,26 +62,26 @@ around for that line or position; the next one starts from your side again.
 one answer.
 
 **Reply odds.** You face each reply as often as Lichess players near your rating play it. That
-rating is your average over your newest 30 games, shown in the drill options. Your own games stand in
-only where there is nothing from Lichess, or without a token.
+rating is your average over your newest 30 games, shown in the drill options. Where there is nothing from
+Lichess, Stockfish replies in drills. Without a token, your own games are used instead.
 
 **Drills.**
 
 The drill page opens on what to run and its options. Nothing starts until you press **Start**.
 
-- *Last games* goes through the mistakes in your newest games, once each. Any you miss come
-  round again until you get them right.
-  Here and in *Review*, any move that costs less than 5 points is right, unless you set one there yourself. Then it has
-  to be yours, or the first moves of a line you saved.
-- *Review* shows one mistake, or one move from your lines, at a time on a spaced schedule: whatever has come round again, plus
-  the 10 most important new mistakes and up to 10 new moves from your lines each day. You can change that number in the options.
-- *Play the line* plays an opening against you with realistic replies, for 8 moves unless you choose another length in the options. Once
-  nobody's games reach the position, Stockfish picks from its best replies; you can turn that
-  off. When a line ends, the moves you missed are listed, each with a way to try it again.
-  The sign above the board says whether the drill is following moves you set. Yellow means you have
-  set none there, or that Stockfish picked the move; blue means it comes from games. **Save from here**
-  opens the line builder at that point, where you can choose to set the moves before it too, and the drill waits until you are done.
-  **Play on** starts a line from the position you just solved.
+A drill starts from an opening your games have been through, by your usual way in: the ones you meet most, and lately, come up
+most, and ones you never play don't. It then plays realistic replies, up to move 8 unless you choose another length in the options. Once
+nobody's games reach the position, Stockfish picks from its best replies; you can turn that
+off. When a line ends, the moves you missed are listed, each with a way to try it again.
+The sign above the board says whether the drill is following moves you set. Yellow means you have
+set none there, or that Stockfish picked the move; blue means it comes from games. **Save from here**
+opens the line builder at that point, where you can choose to set the moves before it too, and the drill waits until you are done.
+**Play on** starts a line from the position you just solved.
+
+**Review.** Opened from **Recap**, it shows one mistake, or one move from your lines, at a time on a spaced schedule: whatever has come round again, plus
+the 10 most important new mistakes and up to 10 new moves from your lines each day. You can change that number in the options.
+Any move that costs less than 5 points is right, unless you set one there yourself. Then it has
+to be yours, or the first moves of a line you saved.
 
 The options, also behind the button above the board, set the color, openings and length. **More options** there switches
 what gets priority: how often you face it, how costly your mistake is, how poorly you

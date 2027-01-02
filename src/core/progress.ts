@@ -128,30 +128,3 @@ export function workOn(items: Item[], rows: OpeningRow[]): OpeningRow | undefine
   const count = (r: OpeningRow) => games.get(`${r.color}|${r.family}`) ?? 0
   return rows.filter(count).sort((a, b) => count(b) - count(a))[0]
 }
-
-export interface Session {
-  games: Game[]
-  withMistake: number
-  /** Positions to fix, most recent first. */
-  positions: { id: string; games: Game[]; repeat: boolean }[]
-}
-
-/** The mistakes from a set of recent games, one per position. */
-export function sessionFor(games: Game[], entry: (id: string) => Entry | undefined): Session {
-  const positions = new Map<string, Session['positions'][number]>()
-  let withMistake = 0
-  for (const g of games) {
-    const m = g.analysis?.mistake
-    if (!m) continue
-    withMistake++
-    const id = `${g.color}|${m.key}`
-    // Drilled before this game, and still missed in it.
-    const repeat = entry(id)?.history.some((h) => h.from === 'drill' && h.at < g.endTime) ?? false
-    const seen = positions.get(id)
-    if (seen) {
-      seen.games.push(g)
-      seen.repeat ||= repeat
-    } else positions.set(id, { id, games: [g], repeat })
-  }
-  return { games, withMistake, positions: [...positions.values()] }
-}

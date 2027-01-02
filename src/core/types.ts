@@ -175,8 +175,6 @@ export interface Settings {
   quickDepth: number
   deepDepth: number
   lichessToken: string
-  /** Games up to this time have been through "Fix my last games". */
-  fixedUpTo: number
   /** Openings kept at the top, in the order you pinned them. */
   pinned: Pin[]
   drill: DrillSettings
@@ -194,7 +192,6 @@ export const DEFAULT_SETTINGS: Settings = {
   quickDepth: 12,
   deepDepth: 18,
   lichessToken: '',
-  fixedUpTo: 0,
   pinned: [],
   drill: {
     color: 'both',
