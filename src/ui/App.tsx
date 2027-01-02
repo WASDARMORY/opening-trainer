@@ -36,7 +36,7 @@ interface View {
   /** The list of all mistakes, opened from the recap. */
   list?: boolean
 }
-const HOME: View = { tab: 'Home', mode: 'review', spot: null, seen: '', only: null }
+const HOME: View = { tab: 'Home', mode: 'line', spot: null, seen: '', only: null }
 
 const RESYNC_AFTER = 10 * 60_000
 
@@ -108,7 +108,7 @@ export function App() {
         <h1>Opening Trainer</h1>
         <nav aria-label="Main">
           {TABS.map((t) => (
-            <button key={t} aria-current={t === tab ? 'page' : undefined} onClick={() => (t === tab && closeAll()) || go(t)}>
+            <button key={t} aria-current={t === tab ? 'page' : undefined} onClick={() => (t === tab && mode !== 'review' && closeAll()) || go(t)}>
               <Icon name={t} /><span>{t}</span>
             </button>
           ))}
@@ -140,9 +140,9 @@ export function App() {
       )}
       <PieceShapes />
       <main className="page">
-        {tab === 'Home' && <Home go={go} drill={(m) => go('Drill', { mode: m })} />}
-        {tab === 'Drill' && <Drill start={mode} importGames={() => go('Home')} />}
-        {tab === 'Recap' && (!seen && !only && !list ? <Recap importGames={() => go('Home')} list={() => go('Recap', { list: true })} /> : <Mistakes importGames={() => go('Home')} key={seen + (only ? only.color + only.family : '')} start={seen} only={only} back={() => history.back()} open={open} />)}
+        {tab === 'Home' && <Home go={go} drill={(m) => (m === 'line' ? go('Drill') : go('Recap', { mode: m }))} />}
+        {tab === 'Drill' && <Drill mode="line" importGames={() => go('Home')} playLine={() => go('Drill')} />}
+        {tab === 'Recap' && (mode === 'review' ? <Drill mode="review" importGames={() => go('Home')} back={() => history.back()} playLine={() => go('Drill')} /> : !seen && !only && !list ? <Recap importGames={() => go('Home')} list={() => go('Recap', { list: true })} review={() => go('Recap', { mode: 'review' })} /> : <Mistakes importGames={() => go('Home')} key={seen + (only ? only.color + only.family : '')} start={seen} only={only} back={() => history.back()} open={open} />)}
         {tab === 'Repertoire' && (spot ? <Explore key={spot.color + spot.sans.join()} start={spot} back={() => go('Repertoire')} /> : <Lines />)}
         {tab === 'Progress' && <Progress importGames={() => go('Home')} see={(color, family) => go('Recap', { only: { color, family } })} />}
         {tab === 'Games' && <Games see={see} open={open} />}

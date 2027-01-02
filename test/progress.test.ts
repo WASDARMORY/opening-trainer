@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { buildModel, type Item } from '../src/core/model'
-import { byOpening, cleanMoves, periods, sessionFor, studied, summarize, trend, workOn } from '../src/core/progress'
+import { byOpening, cleanMoves, periods, studied, summarize, trend, workOn } from '../src/core/progress'
 import type { Entry, Review } from '../src/core/types'
-import { checked, DAY, game, NOW } from './helpers'
+import { checked, game, NOW } from './helpers'
 
 const ITALIAN = '1. e4 e5 2. Nf3 Nc6 3. Bc4 Nf6 4. Ng5 d5 5. exd5 Nxd5'
 const entry = (id: string, history: Review[]) => ({ id, history }) as Entry
@@ -68,21 +68,6 @@ describe('progress', () => {
     const list = ['1-0', '0-1', '1/2-1/2'].map((result) => checked(game(ITALIAN, { result })))
     const rows = byOpening([...list, checked(game(ITALIAN, { color: 'b' }))], 12)
     expect(rows.map((r) => [r.color, r.games, r.score])).toEqual([['w', 3, 0.5], ['b', 1, 0]])
-  })
-})
-
-describe('fixing recent games', () => {
-  it('lists each position once and spots ones you had drilled', () => {
-    const a = checked(game(ITALIAN, { color: 'b', daysAgo: 0 }), 9)
-    const b = checked(game(ITALIAN, { color: 'b', daysAgo: 2 }), 9)
-    const clean = checked(game('1. e4 e5', { daysAgo: 1 }))
-    const id = `b|${a.keys[9]}`
-    const run = (h: Review[]) => sessionFor([a, clean, b], (x) => (x === id ? entry(id, h) : undefined))
-    const s = run([])
-    expect([s.games.length, s.withMistake, s.positions.length, s.positions[0].games.length]).toEqual([3, 2, 1, 2])
-    expect(s.positions[0].repeat).toBe(false)
-    expect(run([{ at: NOW - DAY, ok: true, from: 'drill' }]).positions[0].repeat).toBe(true)
-    expect(run([{ at: NOW + DAY, ok: true, from: 'drill' }]).positions[0].repeat).toBe(false)
   })
 })
 

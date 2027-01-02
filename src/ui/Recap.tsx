@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { isGood } from '../core/analyze'
+import { inScope, todaysItems } from '../core/model'
 import { numbered, play, START, turnOf } from '../core/position'
 import { purpose } from '../core/purpose'
 import type { Recap as Round } from '../core/recap'
@@ -18,7 +19,7 @@ const THINK = 450
 const PAGE = 30
 
 /** Every game of yours with an opening mistake, to play through again until you get it right. */
-export function Recap({ importGames, list }: { importGames: () => void; list: () => void }) {
+export function Recap({ importGames, list, review }: { importGames: () => void; list: () => void; review: () => void }) {
   const s = useStore()
   const { left, games, done } = s.recap()
   const [queue, setQueue] = useState<Round[] | null>(null)
@@ -27,7 +28,10 @@ export function Recap({ importGames, list }: { importGames: () => void; list: ()
   const [shown, setShown] = useState(PAGE)
   const layer = useLayer(() => setQueue(null))
 
-  if (!s.items().length) return <NothingYet importGames={importGames} />
+  const { drill } = s.settings
+  const toReview = s.reviewItems()
+  const due = todaysItems(toReview.filter((i) => inScope(i, drill)), drill.newPerDay, Date.now()).length
+  if (!toReview.length) return <NothingYet importGames={importGames} />
 
   const start = (from: Round[]) => {
     layer.enter()
@@ -99,7 +103,10 @@ export function Recap({ importGames, list }: { importGames: () => void; list: ()
         </ol>
       )}
       {left.length > shown && <button onClick={() => setShown(shown + 50)}>Show more</button>}
-      <button onClick={list}>All mistakes</button>
+      <div className="row">
+        <button onClick={review}>{due ? `Review ${due} due` : 'Review'}</button>
+        {s.items().length > 0 && <button onClick={list}>All mistakes</button>}
+      </div>
     </>
   )
 }

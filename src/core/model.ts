@@ -1,4 +1,4 @@
-import { entryId, familyOf, nameOpening, openingsAlong, play, START, turnOf } from './position'
+import { entryId, familyOf, nameOpening, openingAt, openingsAlong, play, START, turnOf } from './position'
 import { statusOf, weakness, type Status } from './srs'
 import type { Color, DrillSettings, Entry, Factors, Game, Mistake, PublicMove } from './types'
 
@@ -242,6 +242,36 @@ export function playedOpenings(games: Game[], color: Color): { family: string; g
   for (const g of games)
     if (g.color === color) for (const o of openingsAlong(g.keys)) count.set(o, (count.get(o) ?? 0) + 1)
   return [...count].map(([family, games]) => ({ family, games })).sort((a, b) => b.games - a.games)
+}
+
+/** An opening from your games, with the usual way into it. */
+export interface Start {
+  family: string
+  sans: string[]
+  games: number
+  /** How much you come across it, recent games counting for more. */
+  weight: number
+}
+
+/** Where drills start: every main opening your games with one color went through, most met first. */
+export function openingStarts(games: Game[], color: Color, now: number): Start[] {
+  const found = new Map<string, { games: number; weight: number; ways: Map<string, number> }>()
+  for (const g of games) {
+    if (g.color !== color) continue
+    const weight = 0.5 ** (Math.max(0, now - g.endTime) / HALF_LIFE)
+    for (const family of openingsAlong(g.keys)) {
+      const at = g.keys.findIndex((k) => familyOf(openingAt(k)?.[1] ?? '') === family)
+      const way = g.sans.slice(0, at).join(' ')
+      const o = found.get(family) ?? { games: 0, weight: 0, ways: new Map<string, number>() }
+      found.set(family, o)
+      o.games++
+      o.weight += weight
+      o.ways.set(way, (o.ways.get(way) ?? 0) + weight)
+    }
+  }
+  return [...found]
+    .map(([family, { games, weight, ways }]) => ({ family, games, weight, sans: [...ways].sort((a, b) => b[1] - a[1])[0][0].split(' ').filter(Boolean) }))
+    .sort((a, b) => b.weight - a.weight)
 }
 
 /**

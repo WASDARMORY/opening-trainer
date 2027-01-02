@@ -1,7 +1,7 @@
 import { Chess } from 'chess.js'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { isGood } from '../core/analyze'
-import { colorsIn, pickedFor, pickWeighted } from '../core/model'
+import { colorsIn, pickedFor, pickWeighted, type Start } from '../core/model'
 import { fenOf, nameOpening, numbered, play, START, toSan, turnOf } from '../core/position'
 import type { Color } from '../core/types'
 import { store, useStore, type Reply } from '../services/store'
@@ -54,6 +54,8 @@ export function LineDrill({ from, back, built }: { from: Spot[] | null; back: ()
   const [spots] = useState(() => from && shuffled(from))
   const [turn, setTurn] = useState(0)
   const spot = spots && spots[turn % spots.length]
+  /** The opening this line started from, if it is one from your games. */
+  const [opening, setOpening] = useState<Start | null>(null)
   const [line, setLine] = useState<Line>(() => (spot ? fresh(spot.color, spot.sans) : fresh('w')))
   const [over, setOver] = useState('')
   const [note, setNote] = useState('')
@@ -80,10 +82,21 @@ export function LineDrill({ from, back, built }: { from: Spot[] | null; back: ()
     setScore({ right: 0, wrong: 0 })
   }, [])
   const start = useCallback(() => {
-    const colors = colorsIn(store.settings.drill)
     setMissed([])
-    begin(spot ? fresh(spot.color, spot.sans) : fresh(colors[pickWeighted(colors.map(() => 1))]))
+    if (spot) return begin(fresh(spot.color, spot.sans))
+    // An opening from your games, as often as you come across it
+    const colors = colorsIn(store.settings.drill)
+    const color = colors[pickWeighted(colors.map(() => 1))]
+    const starts = store.starts(color)
+    const from = starts.length ? starts[pickWeighted(starts.map((o) => o.weight))] : null
+    setOpening(from)
+    begin(fresh(color, from?.sans))
   }, [begin, spot])
+  /** The same opening once more. */
+  const again = () => {
+    setMissed([])
+    begin(fresh(line.color, spot?.sans ?? opening?.sans))
+  }
   /** On to the next opening, when practicing several. */
   const next = () => (spots && spots.length > 1 ? setTurn(turn + 1) : start())
   /** Plays on again from a move you missed. The others stay listed for when this line ends. */
@@ -180,7 +193,7 @@ export function LineDrill({ from, back, built }: { from: Spot[] | null; back: ()
   }
 
   // Whose moves these are. The moves that only led here don't count.
-  const base = spot?.sans.length ?? 0
+  const base = (spot ?? opening)?.sans.length ?? 0
   const sign = (): Sign => {
     if (wrong) return answerSign(line.color, key, wrong.right, play(key, wrong.right)?.san ?? '', s.entry(line.color, key)?.uci === wrong.right ? s.entry(line.color, key)?.source : undefined)
     if (over && live) {
@@ -231,14 +244,15 @@ export function LineDrill({ from, back, built }: { from: Spot[] | null; back: ()
           <div>
             <OpeningName name={ply ? nameOpening(line.keys).opening : yours ? 'Play your first move' : `You are ${side}`} />
             <p className="muted small">
-              {[!ply && picked, note, (score.right > 0 || score.wrong > 0) && tally].filter(Boolean).join(' · ')}
+              {[!ply && picked, opening && ply === base && `From ${plural(opening.games, 'game')} of yours`, note, (score.right > 0 || score.wrong > 0) && tally].filter(Boolean).join(' · ')}
             </p>
           </div>
         )}
         {!wrong && (over || ply > 0) && (
           <div className="row snug">
             {over && from && !built && <button className="primary" ref={focus} onClick={back}>Back to drill</button>}
-            <button className={over && (!from || built) ? 'primary' : ''} onClick={over ? next : start}>{over && (!from || built) ? 'Next line' : 'Restart'}</button>
+            <button className={over && (!from || built) ? 'primary' : ''} onClick={over && (!from || built) ? next : again}>{over && (!from || built) ? 'Next line' : 'Restart'}</button>
+            {!over && !from && opening && <button onClick={start}>New opening</button>}
             {plan && <button onClick={() => host.save(plan)}>{plan.atEnd ? 'Save this line' : 'Save from here'}</button>}
           </div>
         )}
