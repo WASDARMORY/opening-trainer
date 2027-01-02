@@ -555,6 +555,7 @@ async function people() {
   const asked = { bare: 0, near: 0, strong: 0, masters: 0 }
   let down = false
   let slow = false
+  let few = false
   const times = []
   try {
     await page.route('https://api.chess.com/**', (r) => r.abort())
@@ -566,6 +567,7 @@ async function people() {
       if (down) return r.fulfill({ status: 500, headers })
       const url = new URL(r.request().url())
       const masters = url.pathname === '/masters'
+      if (few) return r.fulfill({ headers, json: { moves: [['Nf6', 30, 10, 20], ['Bc5', 20, 5, 15]].map(([san, white, draws, black]) => (masters ? { san, white: 1, draws: 1, black: 0 } : { san, white, draws, black })) } })
       asked[masters ? 'masters' : url.searchParams.get('ratings') === '2000,2200' ? 'strong' : 'near']++
       // After 1. e4 e5 2. Nc3 Nc6
       const there = url.searchParams.get('fen').startsWith('r1bqkbnr/pppp1ppp/2n5/4p3/4P3/2N5/')
@@ -641,7 +643,7 @@ async function people() {
     await page.getByRole('button', { name: /^Vienna Game/ }).tap()
     await page.getByRole('columnheader', { name: 'Masters' }).waitFor()
     await page.locator('.popular tr.best').waitFor()
-    check((await page.locator('.popular th').allInnerTexts()).join() === 'Reply,Stockfish,Chance,Strong,Masters' && /77%.*77%/s.test(await row('Nf6').innerText()), "the opponent's turn shows what strong players and masters reply too")
+    check((await page.locator('.popular th').allInnerTexts()).map((x) => x.replace(/\s+/g, ' ').trim()).join() === 'Reply,Stockfish,Chance 1.9k games,Strong 1.9k games,Masters 1.9k games' && /77%.*77%/s.test(await row('Nf6').innerText()), "the opponent's turn shows what strong players and masters reply too, and out of how many games")
     await shot('replies')
     for (const width of [390, 320]) {
       await page.setViewportSize({ width, height: 664 })
@@ -665,6 +667,15 @@ async function people() {
     check(asked.strong + asked.masters === before, 'and going back uses what was already looked up')
     const gaps = times.slice(1).map((x, i) => x - times[i])
     check(Math.min(...gaps) >= 200, `it rests between questions to Lichess (${Math.min(...gaps)} ms at least)`)
+    // A handful of games is marked as such
+    few = true
+    await page.locator('.popular tr', { has: page.getByRole('button', { name: 'Bc4', exact: true }) }).getByRole('button').tap()
+    await page.locator('th.thin', { hasText: /Masters\s*4 games/ }).waitFor()
+    check((await page.locator('td.thin').count()) > 0 && (await page.getByText('Only 4 master games got here').count()) === 1, 'figures from a few games are faded, and the count stands out')
+    await shot('few')
+    few = false
+    await page.getByRole('button', { name: 'Back', exact: true }).tap()
+    await row('d4').waitFor()
     // Told to slow down, it stops asking and says so
     slow = true
     await page.locator('.popular tr', { has: page.getByRole('button', { name: 'd4', exact: true }) }).getByRole('button').tap()

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { TOLERANCE, whiteScore, winPct } from '../core/analyze'
-import { candidates, crowd, ENOUGH, pickOf, type Record } from '../core/popular'
+import { candidates, crowd, ENOUGH, pickOf, short, type Record } from '../core/popular'
 import type { Odds } from '../core/model'
 import { numbered, play, toSan } from '../core/position'
 import type { Color, EngineLine, Live, PublicMove } from '../core/types'
@@ -109,13 +109,24 @@ function Rated({ position, rating, best }: { position: string; rating?: Rating; 
   return <td className="cost">{whiteScore(position, line).text}<small className={tone}>{text}</small></td>
 }
 
-function Group({ record: r, who, bare }: { record?: Record; who: string; /** Only how many play it. */ bare?: boolean }) {
+/** A column's name over the number of games behind it, so you know how much its figures say. */
+function Counted({ name, games }: { name: string; games: number }) {
+  return (
+    <th className={games < ENOUGH ? 'thin' : ''}>
+      {name}
+      <small aria-label={plural(games, 'game')}>{short(games)}<span className="unit">{games === 1 ? ' game' : ' games'}</span></small>
+    </th>
+  )
+}
+
+function Group({ record: r, who, bare, thin }: { record?: Record; who: string; /** Only how many play it. */ bare?: boolean; /** Too few games in all to go by. */ thin?: boolean }) {
+  const look = `crowd ${thin ? 'thin' : ''}`
   if (!r) return <td className="crowd muted">–</td>
   const results = bare ? undefined : r.results
   const label = `${who}: ${pct(r.share)} play it, ${plural(r.games, 'game')}` +
     (results ? `. Won ${pct(results.won)}, drew ${pct(results.drew)}, lost ${pct(results.lost)}` : '')
   return (
-    <td className="crowd" title={label}>
+    <td className={look} title={label}>
       <span className="sr-only">{label}</span>
       <span aria-hidden="true">
         {pct(r.share)}
@@ -124,7 +135,7 @@ function Group({ record: r, who, bare }: { record?: Record; who: string; /** Onl
             <small>won {pct(results.won)}</small>
             <span className="wdl"><i style={{ width: `${results.won * 100}%` }} /><i style={{ width: `${results.drew * 100}%` }} /><i style={{ width: `${results.lost * 100}%` }} /></span>
           </>
-        ) : !bare && r.games < ENOUGH && <small>few games</small>}
+        ) : !bare && !thin && r.games < ENOUGH && <small>few games</small>}
       </span>
     </td>
   )
@@ -172,6 +183,9 @@ export function MoveChoices({ position, ply, color, yours, odds, live, check, on
   const level = strong?.length ? crowd(strong, color) : undefined
   const top = masters?.length ? crowd(masters, color) : undefined
   const chance = new Map(odds.map((o) => [o.uci, o.chance]))
+  /** The games behind the chances: yours, and those of players near your rating when they count too. */
+  const faced = odds.reduce((n, o) => n + o.ownGames, 0) +
+    (odds.some((o) => o.publicShare !== null) ? (s.publicLookup(position) ?? []).reduce((n, m) => n + m.games, 0) : 0)
   const pv = best[0] ? toSan(position, best[0].pv) : []
 
   /** Too few master games to tell you anything. */
@@ -185,9 +199,9 @@ export function MoveChoices({ position, ply, color, yours, odds, live, check, on
             <tr>
               <th>{yours ? 'Move' : 'Reply'}</th>
               {check && <th>Stockfish</th>}
-              {!yours && odds.length > 0 && <th>Chance</th>}
-              {level && <th>Strong</th>}
-              {top && <th>Masters</th>}
+              {!yours && odds.length > 0 && <Counted name="Chance" games={faced} />}
+              {level && <Counted name="Strong" games={level.games} />}
+              {top && <Counted name="Masters" games={top.games} />}
             </tr>
           </thead>
           <tbody>
@@ -206,10 +220,10 @@ export function MoveChoices({ position, ply, color, yours, odds, live, check, on
                   </td>
                   {check && <Rated position={position} rating={ratings.get(r.uci)} best={r.uci === best[0]?.uci} />}
                   {!yours && odds.length > 0 && (
-                    <td className="crowd">{pct(chance.get(r.uci) ?? 0)}<span className="wdl"><i style={{ width: `${(chance.get(r.uci) ?? 0) * 100}%` }} /></span></td>
+                    <td className={`crowd ${faced < ENOUGH ? 'thin' : ''}`}>{pct(chance.get(r.uci) ?? 0)}<span className="wdl"><i style={{ width: `${(chance.get(r.uci) ?? 0) * 100}%` }} /></span></td>
                   )}
-                  {level && <Group record={level.moves.get(r.uci)} who="Strong players" bare={!yours} />}
-                  {top && <Group record={top.moves.get(r.uci)} who="Masters" bare={!yours} />}
+                  {level && <Group record={level.moves.get(r.uci)} who="Strong players" bare={!yours} thin={level.games < ENOUGH} />}
+                  {top && <Group record={top.moves.get(r.uci)} who="Masters" bare={!yours} thin={top.games < ENOUGH} />}
                 </tr>
               )
             })}
@@ -232,8 +246,9 @@ export function MoveChoices({ position, ply, color, yours, odds, live, check, on
         <More label="What this means">
           {yours && <><p><b>Good pick</b>: Stockfish finds it about as good as its best move, at least 1 in 10 play it, and it doesn't score clearly below average here.</p>
           <p><b>Risky but works</b>: it costs something by Stockfish, but people who play it clearly do better than average, as with many gambits. Learn it well if you choose it.</p></>}
-          {!yours && odds.length > 0 && <p><b>Chance</b>: how likely you are to face each reply, from your games and players near your rating.</p>}
+          {!yours && odds.length > 0 && <p><b>Chance</b>: how likely you are to face each reply, from your games and players near your rating. Yours weigh more than theirs.</p>}
           <p>Under <b>Stockfish</b>, the top figure is the position after the move, in pawns. Plus is better for White.</p>
+          <p>The count under a heading is how many games reached this position. Columns with fewer than {ENOUGH} are faded, as their figures could be down to luck.</p>
           <p>Under the others, it is how many play the move.{yours && ' The bar shows wins, draws and losses for your side, left to right.'}</p>
           {level && <p><b>Strong</b>: {level.games.toLocaleString()} Lichess games by players rated {bandOf(STRONG.ratings)} there, or very roughly 1800–2300 on Chess.com. They know their openings, and still play like people.</p>}
           {top && <p><b>Masters</b>: {top.games.toLocaleString()} over-the-board games. {yours && 'Strong players draw more, so they win less often with every move.'}</p>}
